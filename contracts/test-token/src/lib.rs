@@ -144,6 +144,7 @@ impl TokenInterface for TestToken {
         if amount > 0 && expiration_ledger < env.ledger().sequence() {
             panic_with_error!(&env, TokenError::InvalidExpiration);
         }
+        keep_alive(&env);
         let key = DataKey::Allowance(from.clone(), spender.clone());
         env.storage().temporary().set(
             &key,
@@ -239,7 +240,16 @@ fn read_balance(env: &Env, id: &Address) -> i128 {
     }
 }
 
+/// Renews the instance and its wasm on every state change, so a token that is
+/// in use never gets archived.
+fn keep_alive(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
 fn write_balance(env: &Env, id: &Address, amount: i128) {
+    keep_alive(env);
     let key = DataKey::Balance(id.clone());
     env.storage().persistent().set(&key, &amount);
     env.storage()
@@ -296,7 +306,7 @@ fn spend_allowance(env: &Env, from: &Address, spender: &Address, amount: i128) {
 mod test {
     extern crate std;
     use super::*;
-    use soroban_sdk::testutils::{Address as _, Ledger};
+    use soroban_sdk::testutils::{storage::Instance as _, Address as _, Ledger};
 
     fn deploy(env: &Env) -> (Address, TestTokenClient<'_>) {
         let admin = Address::generate(env);
@@ -333,6 +343,20 @@ mod test {
         assert_eq!(t.balance(&b), 5_0000000);
         assert_eq!(t.symbol(), String::from_str(&env, "tUSDC"));
         assert_eq!(t.decimals(), 7);
+    }
+
+    #[test]
+    fn activity_keeps_the_contract_alive() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, t) = deploy(&env);
+        let a = Address::generate(&env);
+        let instance_ttl = || env.as_contract(&t.address, || env.storage().instance().get_ttl());
+        assert!(instance_ttl() < TTL_THRESHOLD);
+
+        t.faucet(&a);
+
+        assert_eq!(instance_ttl(), TTL_EXTEND_TO);
     }
 
     #[test]
