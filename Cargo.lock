@@ -572,6 +572,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f678cf4a922c215c63e0de95eb1ff08a958a81d47e485cf9da1e27bf6305cfa5"
 
 [[package]]
+name = "dungeon-engine"
+version = "0.1.0"
+
+[[package]]
 name = "dungeon-vault"
 version = "0.1.0"
 dependencies = [
@@ -645,6 +649,14 @@ dependencies = [
  "sec1",
  "subtle",
  "zeroize",
+]
+
+[[package]]
+name = "engine-probe"
+version = "0.1.0"
+dependencies = [
+ "dungeon-engine",
+ "soroban-sdk",
 ]
 
 [[package]]

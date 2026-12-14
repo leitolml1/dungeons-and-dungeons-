@@ -199,32 +199,27 @@ export function enemyName(kind: EnemyKind, role: EnemyRole): string {
   return role === 'champion' && d.champion ? d.champion : d.name;
 }
 
-/** Stats of a monster spawned on `floor` (0-based) of a `floors`-deep raid. */
+/**
+ * Stats of a monster spawned on `floor` (0-based) of a `floors`-deep raid.
+ * Scales are whole numbers divided once at the end: decimal factors would round
+ * differently in the integer-only engine the contract runs.
+ */
 export function enemyStats(kind: EnemyKind, role: EnemyRole, floor: number, floors: number) {
   const d = ENEMIES[kind];
-  let hp = d.hp;
-  let atk = d.atk;
-  let def = d.def;
-  let aggro = d.aggro;
+  const { mov, range } = d;
   if (role === 'guardian') {
     // The Lich scales with the whole descent, the other guardians with their floor.
     const f = kind === 'lich' ? floors - 1 : floor;
-    hp *= 1 + 0.3 * f;
-    atk *= 1 + 0.2 * f;
-    def += f;
-  } else {
-    if (role === 'champion') {
-      hp *= 2.6;
-      atk *= 1.35;
-      def += 3;
-      aggro += 1;
-    }
-    hp *= 1 + 0.35 * floor;
-    atk *= 1 + 0.25 * floor;
-    def += floor;
-    if (floor >= 2) aggro += 1;
+    const hp = Math.round((d.hp * (10 + 3 * f)) / 10);
+    const atk = Math.round((d.atk * (10 + 2 * f)) / 10);
+    return { hp, atk, def: d.def + f, mov, range, aggro: d.aggro };
   }
-  return { hp: Math.round(hp), atk: Math.round(atk), def, mov: d.mov, range: d.range, aggro };
+  const champion = role === 'champion';
+  const hp = Math.round((d.hp * (champion ? 260 : 100) * (100 + 35 * floor)) / 10_000);
+  const atk = Math.round((d.atk * (champion ? 135 : 100) * (100 + 25 * floor)) / 10_000);
+  const def = d.def + floor + (champion ? 3 : 0);
+  const aggro = d.aggro + (champion ? 1 : 0) + (floor >= 2 ? 1 : 0);
+  return { hp, atk, def, mov, range, aggro };
 }
 
 // ---------------------------------------------------------------------------
