@@ -17,6 +17,12 @@ function chain(statuses: MatchStatus[], forceFinish: () => Promise<void> = async
   };
 }
 
+/** The referee's answer to a dispute it can or cannot prove. */
+const referee = (proves: boolean) =>
+  vi.fn<() => Promise<void>>(async () => {
+    if (!proves) throw new Error('Error(Contract, #21)');
+  });
+
 const windowOpen = async () => {
   throw new Error('HostError: Error(Contract, #15)');
 };
@@ -63,6 +69,27 @@ describe('closing a match', () => {
 
     await expect(closeMatch(vault, 3)).resolves.toMatchObject({ kind: 'pending' });
     expect(vault.wait).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks the referee to settle a dispute before refunding anyone', async () => {
+    const vault = { ...chain([MatchStatus.Disputed, MatchStatus.Finished]), resolve: referee(true) };
+
+    await expect(closeMatch(vault)).resolves.toMatchObject({ kind: 'finished', refereed: true });
+    expect(vault.forceFinish).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the window when the referee cannot prove the match', async () => {
+    const vault = { ...chain([MatchStatus.Disputed], windowOpen), resolve: referee(false) };
+
+    await expect(closeMatch(vault)).resolves.toMatchObject({ kind: 'disputed', refereed: false });
+    expect(vault.forceFinish).toHaveBeenCalledOnce();
+  });
+
+  it('does not bother the referee when everybody agreed', async () => {
+    const vault = { ...chain([MatchStatus.Finished]), resolve: referee(true) };
+
+    await expect(closeMatch(vault)).resolves.toMatchObject({ refereed: false });
+    expect(vault.resolve).not.toHaveBeenCalled();
   });
 
   it('lets other contract errors through', async () => {

@@ -27,6 +27,7 @@ import { AVAILABLE_TOKENS, STAKE_OPTIONS, STELLAR, fromUnits, shortAddr, sym, to
 import { errorText, friendlyError, isModalClosed } from '../stellar/errors';
 import type { P2PMessage, P2PRoom } from '../stellar/p2pSync';
 import { closeMatch, scoreboard } from './settlement';
+import { createMatchSeals, type MatchSeals } from './seals';
 import type { SessionKey } from '../stellar/session';
 import { MatchStatus } from '../stellar/vaultTypes';
 import type { WalletSigner } from '../stellar/wallet';
@@ -66,6 +67,8 @@ export interface ResultState {
   prize?: bigint;
   verified?: boolean | null;
   claimed?: boolean;
+  /** The result was disputed and the on-chain referee replayed the match. */
+  refereed?: boolean;
 }
 
 /** What a player sees before paying to join someone else's match. */
@@ -276,17 +279,19 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
       set((st) => ({ result: st.result && { ...st.result, phase: 'waiting', message: tr('Esperando los resultados de todos…', 'Waiting for everyone’s results…') } }));
 
-      const { kind, info } = await closeMatch({
+      const proof = matchSeals?.proof(s.log);
+      const { kind, info, refereed } = await closeMatch({
         getMatch: () => vault.getMatch(matchId),
         forceFinish: async () => addTx('force_finish', (await vault.forceFinish(relayer, matchId)).hash),
+        resolve: proof && (async () => addTx('resolve (árbitro)', (await vault.resolve(relayer, matchId, proof.log, proof.seals)).hash)),
       });
       if (kind === 'pending') throw new Error(tr('La partida no se cerró on-chain todavía', 'The match has not settled on-chain yet'));
       if (kind !== 'finished') {
         const message =
           kind === 'disputed'
             ? tr(
-                'Los resultados firmados no coinciden: nadie cobra. Cuando cierre la ventana (30 min por piso) se devuelven las entradas.',
-                'The signed results differ, so nobody is paid. Entries can be refunded once the result window closes (30 min per floor).',
+                'Los resultados firmados no coinciden y el árbitro todavía no puede probar la partida. Si nadie lo logra, al cerrar la ventana (30 min por piso) se devuelven las entradas.',
+                'The signed results differ and the referee cannot prove the match yet. If nobody can, entries are refunded once the result window closes (30 min per floor).',
               )
             : tr('Las entradas volvieron a cada jugador.', 'Every entry went back to its player.');
         set((st) => ({ result: st.result && { ...st.result, phase: kind, message } }));
@@ -294,7 +299,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         return;
       }
       const prize = info.entry_fee * BigInt(info.player_count);
-      set((st) => ({ result: st.result && { ...st.result, winner: info.winner, prize } }));
+      set((st) => ({ result: st.result && { ...st.result, winner: info.winner, prize, refereed } }));
 
       // The contract pays the winner in the same call as the last result; this is only a fallback.
       if (!info.prize_claimed) {
@@ -367,9 +372,24 @@ export const useGameStore = create<GameStore>((set, get) => {
         break;
       }
       case 'action':
-        if (s.game && msg.n === s.log.length && msg.p === s.game.current) s.dispatch(msg.a, true);
+        onRemoteAction(msg);
+        break;
+      case 'seal':
+        matchSeals?.accept(msg.p, s.log, msg.sig, msg.len);
         break;
     }
+  }
+
+  /** A move from the network: believed only with its player's seal (an AFK skip excepted). */
+  function onRemoteAction({ n, p, a, sig }: Extract<P2PMessage, { t: 'action' }>) {
+    const s = get();
+    if (!s.game || n !== s.log.length || p !== s.game.current) return;
+    const log = [...s.log, { p, a }];
+    const skip = a.type === 'end' && !sig;
+    if (!skip && matchSeals && !matchSeals.accept(p, log, sig)) return say(tr('⚠ Jugada sin firma válida: se ignora', '⚠ Move without a valid signature: ignored'), '#fca5a5');
+    s.dispatch(a, true);
+    // Skipped by the host: seal it now, so the log stays provable.
+    if (skip && matchSeals && session && s.localSeats.includes(p)) s.room?.send({ t: 'seal', p, ...matchSeals.sign(p, log, session) });
   }
 
   /** Reads players + seed from the contract and starts the local engine. */
@@ -386,7 +406,8 @@ export const useGameStore = create<GameStore>((set, get) => {
   }
 
   async function readAndBegin(matchId: bigint) {
-    const { vault } = await loadChain();
+    const chain = await loadChain();
+    const { vault } = chain;
     set({ busy: tr('Leyendo la semilla on-chain…', 'Reading the on-chain seed…') });
     const [info, players] = await Promise.all([vault.getMatch(matchId), vault.getPlayers(matchId)]);
     if (info.status !== MatchStatus.InProgress) throw new Error(tr('La partida aún no empezó', 'The match has not started yet'));
@@ -399,8 +420,10 @@ export const useGameStore = create<GameStore>((set, get) => {
         classId: p.class_id as ClassId,
       };
     });
+    const floors = info.floors ?? 1;
+    matchSeals = createMatchSeals(chain, { seed: info.seed.toString(), floors, matchId, seats: players });
     const mine = setups.findIndex((p) => p.id === s.wallet?.address);
-    beginGame(info.seed.toString(), setups, mine >= 0 ? [mine] : [], [], info.floors ?? 1);
+    beginGame(info.seed.toString(), setups, mine >= 0 ? [mine] : [], [], floors);
   }
 
   async function ensureStake(signer: WalletSigner, tokenId: string, fee: bigint, label: string) {
@@ -433,6 +456,8 @@ export const useGameStore = create<GameStore>((set, get) => {
 
   /** This browser's session key for the current match (registered with the deposit). */
   let session: SessionKey | null = null;
+  /** P2P: everybody's signed moves, the referee's evidence. */
+  let matchSeals: MatchSeals | null = null;
   let lobbyPoll: ReturnType<typeof setInterval> | null = null;
   let starting = false;
 
@@ -703,7 +728,11 @@ export const useGameStore = create<GameStore>((set, get) => {
         animUntil: performance.now() + duration,
         uiAction: 'move',
       });
-      if (s.mode === 'p2p' && !fromNetwork) s.room?.send({ t: 'action', n: s.log.length, p, a: action });
+      if (s.mode === 'p2p' && !fromNetwork) {
+        // Our own move carries our seal; a host skipping someone else's turn cannot.
+        const sealed = matchSeals && session && s.localSeats.includes(p) ? matchSeals.sign(p, [...s.log, { p, a: action }], session) : undefined;
+        s.room?.send({ t: 'action', n: s.log.length, p, a: action, sig: sealed?.sig });
+      }
       if (res.state.phase === 'over') {
         if (turnTimer) clearTimeout(turnTimer);
         setTimeout(() => finishMatch(), duration + 900);
@@ -744,6 +773,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (lobbyPoll) clearInterval(lobbyPoll);
       lobbyPoll = null;
       session = null;
+      matchSeals = null;
       get().room?.close();
       anim.reset();
       set({

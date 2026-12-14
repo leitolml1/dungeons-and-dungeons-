@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys DungeonVault to Stellar MAINNET (costs a few real XLM) and writes
+# Deploys DungeonReferee and DungeonVault to Stellar MAINNET (costs a few real XLM) and writes
 # frontend/src/stellar/deployments.mainnet.json. Stakes use real Circle USDC
 # (its Stellar Asset Contract) and, optionally, USDT0 (USDT0_CONTRACT_ID=C...).
 #
@@ -26,8 +26,12 @@ read -r -p "Esto gasta XLM REAL de $ADMIN. Escribe DESPLEGAR para continuar: " o
 echo "==> Building contracts"
 stellar contract build --out-dir "$OUT_DIR"
 
+echo "==> Deploying DungeonReferee"
+REFEREE_ID="$(stellar contract deploy --wasm "$OUT_DIR/dungeon_referee.wasm" --source "$SOURCE" "${NET[@]}")"
+echo "    $REFEREE_ID"
+
 echo "==> Deploying DungeonVault"
-VAULT_ID="$(stellar contract deploy --wasm "$OUT_DIR/dungeon_vault.wasm" --source "$SOURCE" "${NET[@]}")"
+VAULT_ID="$(stellar contract deploy --wasm "$OUT_DIR/dungeon_vault.wasm" --source "$SOURCE" "${NET[@]}" -- --referee "$REFEREE_ID")"
 echo "    $VAULT_ID"
 
 USDC_ID="$(stellar contract id asset --asset "USDC:$USDC_ISSUER" "${NET[@]}")"
@@ -43,6 +47,7 @@ cat > "$DEPLOYMENTS" <<JSON
   "deployer": "$ADMIN",
   "deployedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "vault": "$VAULT_ID",
+  "referee": "$REFEREE_ID",
   "tokens": {
     "tUSDC": "$USDC_ID",
     "tUSDT0": "$USDT0_ID"

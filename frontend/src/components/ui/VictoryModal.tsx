@@ -148,6 +148,11 @@ export function VictoryModal() {
               <span className="font-display text-lg text-gold-200">{sym(tokenKey)}</span>
             </div>
           )}
+          {result.refereed && (
+            <div className="fade-up mt-2 text-xs text-amber-300">
+              {tr('⚖ Los resultados no coincidían: el árbitro re-jugó la partida en el contrato y pagó al ganador real.', '⚖ The results differed: the referee replayed the match on-chain and paid the real winner.')}
+            </div>
+          )}
           {autoPaid && (
             <div className="fade-up mt-2 text-xs text-emerald-300">
               {iWon

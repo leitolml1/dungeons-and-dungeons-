@@ -291,7 +291,8 @@ fn recorded_matches_play_out_the_same() {
 fn a_replay_rejects_logs_that_are_not_this_match() {
     let m = &recorded_matches()[1];
     let ok = replay(m.seed, m.floors, &m.classes, &m.log).expect("the real log");
-    assert_eq!(&ok.scores()[..], &m.scores[..]);
+    assert_eq!(&ok.game.scores()[..], &m.scores[..]);
+    assert_eq!(ok.ends[ok.last], m.log.len());
 
     let rejected = |seed, floors, log: &[u8]| replay(seed, floors, &m.classes, log).is_err();
     assert!(rejected(m.seed + 1, m.floors, &m.log), "another seed");
@@ -299,7 +300,7 @@ fn a_replay_rejects_logs_that_are_not_this_match() {
     assert!(
         rejected(m.seed, m.floors, &m.log[..m.log.len() - 1])
             || !replay(m.seed, m.floors, &m.classes, &m.log[..m.log.len() - 1])
-                .is_ok_and(|g| g.over),
+                .is_ok_and(|r| r.game.over),
         "a cut log never reaches the end"
     );
     let mut forged = m.log.clone();

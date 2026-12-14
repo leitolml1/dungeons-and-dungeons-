@@ -8,5 +8,5 @@ import '../polyfills';
 
 export { token, vault } from './contractClient';
 export { P2PRoom } from './p2pSync';
-export { newSessionKey, resultMessage, signWith, startMessage } from './session';
+export { isSealValid, newSessionKey, resultMessage, sealLog, signWith, startMessage } from './session';
 export { connectBrowserWallet, disconnectBrowserWallet, ensureFunded, keypairSigner, loadBurnerKeypair } from './wallet';

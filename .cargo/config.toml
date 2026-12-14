@@ -1,0 +1,5 @@
+# MinGW cannot export more than 65535 symbols from a DLL, and the native build
+# of a contract crate used by another's tests goes past that. Nothing loads
+# that DLL, so export nothing.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "link-arg=-Wl,--exclude-all-symbols"]

@@ -38,6 +38,12 @@ export interface PlayerEntry {
   session: Uint8Array;
 }
 
+/** A player's signature over the first `len` bytes of the action log. */
+export interface Seal {
+  len: number;
+  signature: Uint8Array;
+}
+
 export interface TxResult<T> {
   value: T;
   hash: string;

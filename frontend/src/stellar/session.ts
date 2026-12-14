@@ -11,9 +11,10 @@
  * The key can only ever sign *this player's result in this match*: the signed
  * message binds the vault address, the match id and the player address.
  */
-import { Address, Keypair, nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import { Address, Keypair, StrKey, hash, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import { Buffer } from 'buffer';
 import { STELLAR } from './config';
+import type { Seal } from './vaultTypes';
 
 export interface SessionKey {
   keypair: Keypair;
@@ -49,3 +50,34 @@ export function startMessage(matchId: bigint, player: string): Uint8Array {
 }
 
 export const signWith = (key: SessionKey, msg: Uint8Array): Uint8Array => key.keypair.sign(Buffer.from(msg));
+
+/**
+ * What the referee checks: XDR of
+ * `("seal", vault, match_id, player, len, sha256(log[..len]))`.
+ */
+export function sealMessage(matchId: bigint, player: string, prefix: Uint8Array): Uint8Array {
+  return xdr.ScVal.scvVec([
+    nativeToScVal('seal', { type: 'symbol' }),
+    Address.fromString(STELLAR.vault).toScVal(),
+    nativeToScVal(matchId, { type: 'u64' }),
+    Address.fromString(player).toScVal(),
+    nativeToScVal(prefix.length, { type: 'u32' }),
+    nativeToScVal(hash(Buffer.from(prefix)), { type: 'bytes' }),
+  ]).toXDR();
+}
+
+/** Vouches for every action of `player` in the log so far. */
+export const sealLog = (key: SessionKey, matchId: bigint, player: string, prefix: Uint8Array): Seal => ({
+  len: prefix.length,
+  signature: signWith(key, sealMessage(matchId, player, prefix)),
+});
+
+/** Checks another player's seal against the session key they registered. */
+export function isSealValid(publicKey: Uint8Array, matchId: bigint, player: string, prefix: Uint8Array, signature: Uint8Array): boolean {
+  try {
+    const signer = Keypair.fromPublicKey(StrKey.encodeEd25519PublicKey(Buffer.from(publicKey)));
+    return signer.verify(Buffer.from(sealMessage(matchId, player, prefix)), Buffer.from(signature));
+  } catch {
+    return false;
+  }
+}

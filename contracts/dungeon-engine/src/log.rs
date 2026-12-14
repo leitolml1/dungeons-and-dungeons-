@@ -1,6 +1,6 @@
 //! The binary action log written by `frontend/src/core/log.ts`, and its replay.
 
-use crate::game::{Action, Game, Illegal};
+use crate::game::{Action, Game, Illegal, MAX_PLAYERS};
 use crate::layout::Pos;
 
 const VERSION: u8 = 1;
@@ -65,15 +65,26 @@ pub fn read_entry(data: &[u8], at: usize) -> Result<(Entry, usize), Illegal> {
     Ok((entry, reader.at))
 }
 
+/// A replayed log.
+pub struct Replay {
+    pub game: Game,
+    /// Log length right after each seat's last action (0: it never acted).
+    pub ends: [usize; MAX_PLAYERS],
+    /// The seat that played the final action.
+    pub last: usize,
+}
+
 /// Re-runs a whole match. `Illegal` if the log belongs to another match or
 /// holds a move nobody could have made.
-pub fn replay(seed: u64, floors: u32, classes: &[u32], log: &[u8]) -> Result<Game, Illegal> {
+pub fn replay(seed: u64, floors: u32, classes: &[u32], log: &[u8]) -> Result<Replay, Illegal> {
     let mut game = Game::new(seed, floors, classes).ok_or(Illegal)?;
     let header = log.get(..HEADER_BYTES).ok_or(Illegal)?;
     if header[0] != VERSION || u32::from(header[1]) != floors || header[2..] != seed.to_be_bytes() {
         return Err(Illegal);
     }
     let mut at = HEADER_BYTES;
+    let mut ends = [0; MAX_PLAYERS];
+    let mut last = 0;
     while at < log.len() {
         let (entry, next) = read_entry(log, at)?;
         if entry.player != game.current {
@@ -81,6 +92,8 @@ pub fn replay(seed: u64, floors: u32, classes: &[u32], log: &[u8]) -> Result<Gam
         }
         game.apply(entry.action)?;
         at = next;
+        ends[entry.player] = at;
+        last = entry.player;
     }
-    Ok(game)
+    Ok(Replay { game, ends, last })
 }

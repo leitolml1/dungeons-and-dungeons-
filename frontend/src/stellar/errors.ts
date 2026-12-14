@@ -25,6 +25,9 @@ const VAULT_ERRORS: Record<number, [string, string]> = {
   17: ['Profundidad inválida (1-5 pisos)', 'Invalid depth (1-5 floors)'],
   18: ['Este jugador entró sin llave de sesión: firma con tu wallet', 'This player joined without a session key: sign with your wallet'],
   19: ['El resultado no tiene un puntaje por jugador', 'The result does not have one score per player'],
+  20: ['El árbitro no pudo re-jugar ese registro', 'The referee could not replay that log'],
+  21: ['Ningún otro jugador avaló ese registro', 'No other player vouched for that log'],
+  22: ['Faltan firmas de jugadas', 'Some actions are not signed'],
 };
 
 const TOKEN_ERRORS: Record<number, [string, string]> = {

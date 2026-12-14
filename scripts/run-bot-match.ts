@@ -10,7 +10,7 @@
  *   npm run bot                 # 2 bots, 5 tUSDC entry, 3 floors
  *   npm run bot -- 3 10         # 3 bots, 10 tUSDC entry
  *   npm run bot -- 2 5 5        # 2 bots, 5 tUSDC entry, full 5-floor raid
- *   npm run bot -- 2 5 1 liar   # the last bot inflates its score: nobody is paid
+ *   npm run bot -- 2 5 1 liar   # the last bot inflates its score: the referee settles it
  *
  * Prints every transaction hash with a stellar.expert link — handy to paste
  * into the README as proof of a working deployment.
@@ -19,11 +19,12 @@ import { Keypair } from '@stellar/stellar-sdk';
 import { chooseBotAction } from '../frontend/src/core/botAI';
 import { CLASSES } from '../frontend/src/core/classes';
 import { applyAction, createGame, finalStandings, hashActions, toHex } from '../frontend/src/core/combatEngine';
+import { encodeLog } from '../frontend/src/core/log';
 import { MAX_FLOORS, type ClassId, type LoggedAction, type PlayerSetup } from '../frontend/src/core/types';
 import { STELLAR, fromUnits, toUnits, txUrl } from '../frontend/src/stellar/config';
 import { MatchStatus, friendlyError, token, vault } from '../frontend/src/stellar/contractClient';
 import { scoreboard } from '../frontend/src/store/settlement';
-import { newSessionKey, resultMessage, signWith } from '../frontend/src/stellar/session';
+import { newSessionKey, resultMessage, sealLog, signWith } from '../frontend/src/stellar/session';
 import { ensureFunded, keypairSigner } from '../frontend/src/stellar/wallet';
 
 const liar = process.argv[5] === 'liar';
@@ -75,9 +76,12 @@ async function main() {
   const setups: PlayerSetup[] = signers.map((s, i) => ({ id: s.address, name: s.label, classId: classes[i], isBot: true }));
   let state = createGame(seed, setups, floors);
   const actions: LoggedAction[] = [];
+  /** Log length after each seat's last move: what its seal has to cover. */
+  const ends = signers.map(() => 0);
   while (state.phase === 'playing') {
     const a = chooseBotAction(state);
     actions.push({ p: state.current, a });
+    ends[state.current] = actions.length;
     state = applyAction(state, a).state;
   }
   const standings = finalStandings(state);
@@ -99,11 +103,15 @@ async function main() {
     log(`${s.label} signs [${claim.join(', ')}]${lying ? ' (lie)' : ''}`, r.hash);
   }
 
-  const info = await vault.getMatch(matchId);
+  let info = await vault.getMatch(matchId);
   if (liar) {
     if (info.status !== MatchStatus.Disputed) throw new Error('a forged scoreboard should have disputed the match');
-    console.log('\n🛡  The results differ: nobody was paid and every entry is refundable after the window.\n');
-    return;
+    console.log('\n🛡  The results differ, so nobody is paid yet. Asking the referee…\n');
+    // Each player sealed their own moves while playing; anyone may now submit them.
+    const seals = signers.map((s, i) => sealLog(sessions[i], matchId, s.address, encodeLog(seed, actions.slice(0, ends[i]), floors)));
+    const r = await vault.resolve(relayer, matchId, encodeLog(seed, actions, floors), seals);
+    log('resolve (the referee replays)', r.hash);
+    info = await vault.getMatch(matchId);
   }
   if (!info.prize_claimed) throw new Error('the pool should have been paid with the last result');
   const winnerBal = await token.balance(tokenId, info.winner!);

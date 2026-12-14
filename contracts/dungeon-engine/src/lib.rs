@@ -26,7 +26,7 @@ pub use floor::{generate_floor, Chest, Enemy, Floor, Loot, Room, RoomKind, Tile}
 pub use game::{Action, ChestState, Class, Foe, Game, Hero, Illegal, LootState, Tag, MAX_PLAYERS};
 pub use layout::{Pos, BOARD_SIZE, TILES};
 pub use list::List;
-pub use log::{read_entry, replay, Entry, HEADER_BYTES};
+pub use log::{read_entry, replay, Entry, Replay, HEADER_BYTES};
 pub use rng::{fold_seed, Rng};
 pub use stats::{enemy_stats, EnemyKind, EnemyRole, Item, Relic, Stats, Theme};
 

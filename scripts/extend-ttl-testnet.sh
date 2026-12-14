@@ -28,7 +28,9 @@ id_of () {
 }
 
 extend "DungeonVault instance" --id "$(id_of vault)"
+extend "DungeonReferee instance" --id "$(id_of referee)"
 extend "tUSDC instance" --id "$(id_of tokens.tUSDC)"
 extend "tUSDT0 instance" --id "$(id_of tokens.tUSDT0)"
 extend "DungeonVault code" --wasm wasm/dungeon_vault.wasm
+extend "DungeonReferee code" --wasm wasm/dungeon_referee.wasm
 extend "TestToken code" --wasm wasm/test_token.wasm

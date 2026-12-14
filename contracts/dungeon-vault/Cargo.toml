@@ -12,5 +12,7 @@ doctest = false
 soroban-sdk = { workspace = true }
 
 [dev-dependencies]
+dungeon-engine = { path = "../dungeon-engine" }
+dungeon-referee = { path = "../dungeon-referee" }
 soroban-sdk = { workspace = true, features = ["testutils"] }
 ed25519-dalek = "2"

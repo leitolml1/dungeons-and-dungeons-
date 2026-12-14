@@ -16,10 +16,13 @@
 //!    registered when paying. Anyone may relay it, so no wallet pops up mid-game.
 //! 4. When the last result lands and every player posted the same one, 100 % of
 //!    the pool is paid to the winner in that same call. If they differ, nobody is
-//!    paid: the match is `Disputed` and every deposit is refundable.
+//!    paid: the match is `Disputed`.
+//! 5. `resolve` – the referee settles it. Anyone posts the action log with each
+//!    player's *seal* over their own actions; a referee contract replays it and
+//!    the pool goes to whoever really won. Unproven disputes are refunded.
 //!
-//! Nobody can raise their own score alone, because it only counts when the
-//! players who lose by it sign it too.
+//! Nobody can raise their own score alone: it only counts when the players who
+//! lose by it sign it too, or when the match itself replays to it.
 //!
 //! Wallet-signed equivalents remain (`create_match` + `join_match`, `start_match`,
 //! `submit_result`, `claim_prize`), plus `start_signed` to start a room early.
@@ -28,8 +31,8 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, symbol_short, token,
-    xdr::ToXdr, Address, Bytes, BytesN, Env, Vec,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
+    symbol_short, token, xdr::ToXdr, Address, Bytes, BytesN, Env, Vec,
 };
 
 /// ~30 minutes at 5s/ledger per dungeon floor. After this window a stalled
@@ -98,9 +101,34 @@ pub struct MatchInfo {
     pub prize_claimed: bool,
 }
 
+/// A player's signature over the first `len` bytes of the action log, which
+/// vouches for every action of theirs in it.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seal {
+    pub len: u32,
+    pub signature: BytesN<64>,
+}
+
+/// Mirrors the referee's answer (`dungeon-referee`), lists indexed by seat.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Verdict {
+    pub scores: Vec<u32>,
+    pub ends: Vec<u32>,
+    pub last: u32,
+}
+
+/// The contract that replays a match.
+#[contractclient(name = "RefereeClient")]
+pub trait Referee {
+    fn replay(env: Env, seed: u64, floors: u32, classes: Vec<u32>, log: Bytes) -> Verdict;
+}
+
 #[contracttype]
 #[derive(Clone)]
 enum DataKey {
+    Referee,
     NextId,
     Match(u64),
     Players(u64),
@@ -131,6 +159,12 @@ pub enum Error {
     NoSessionKey = 18,
     /// A result needs exactly one score per seat.
     InvalidScores = 19,
+    /// The referee cannot replay that log to the end of this match.
+    InvalidLog = 20,
+    /// Somebody other than the last player to act must have posted this log.
+    NotEndorsed = 21,
+    /// Every player needs a seal covering all of their own actions.
+    UnsealedActions = 22,
 }
 
 // ---------------------------------------------------------------------------
@@ -185,6 +219,14 @@ pub struct MatchDisputed {
 
 #[contractevent]
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchRefereed {
+    #[topic]
+    pub match_id: u64,
+    pub log_hash: BytesN<32>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MatchFinished {
     #[topic]
     pub match_id: u64,
@@ -218,6 +260,11 @@ pub struct DungeonVault;
 
 #[contractimpl]
 impl DungeonVault {
+    /// `referee` is fixed for the life of the vault.
+    pub fn __constructor(env: Env, referee: Address) {
+        env.storage().instance().set(&DataKey::Referee, &referee);
+    }
+
     /// Opens a new room for a `floors`-deep raid. Returns the `match_id`.
     pub fn create_match(
         env: Env,
@@ -398,6 +445,36 @@ impl DungeonVault {
 
         let refunded = refund_all(&env, &info, &players);
         MatchCancelled { match_id, refunded }.publish(&env);
+        Ok(())
+    }
+
+    /// Settles a match by replaying it: anyone may call, with the action log and
+    /// one seal per seat. It is accepted when the replay reaches the end of this
+    /// match, every player sealed their own actions, and a player other than the
+    /// last one to act posted this log's hash. That last condition is what stops
+    /// somebody from rewriting their own final turn: nobody else ever signed it.
+    pub fn resolve(env: Env, match_id: u64, log: Bytes, seals: Vec<Seal>) -> Result<(), Error> {
+        let mut info = load_match(&env, match_id)?;
+        if info.status != MatchStatus::InProgress && info.status != MatchStatus::Disputed {
+            return Err(Error::NotInProgress);
+        }
+        let players = load_players(&env, match_id);
+        if seals.len() != players.len() {
+            return Err(Error::UnsealedActions);
+        }
+        let verdict = replay(&env, &info, &players, &log)?;
+
+        let log_hash = env.crypto().sha256(&log).to_bytes();
+        let endorsed = players.iter().enumerate().any(|(i, p)| {
+            i as u32 != verdict.last && p.has_submitted && p.actions_hash == log_hash
+        });
+        if !endorsed {
+            return Err(Error::NotEndorsed);
+        }
+        check_seals(&env, match_id, &players, &log, &seals, &verdict.ends)?;
+
+        MatchRefereed { match_id, log_hash }.publish(&env);
+        finalize(&env, &mut info, &players, &verdict.scores);
         Ok(())
     }
 
@@ -695,6 +772,60 @@ fn pay_winner(env: &Env, info: &mut MatchInfo) -> Result<i128, Error> {
     }
     .publish(env);
     Ok(pool)
+}
+
+/// Asks the referee what the log really says about this match.
+fn replay(
+    env: &Env,
+    info: &MatchInfo,
+    players: &Vec<PlayerEntry>,
+    log: &Bytes,
+) -> Result<Verdict, Error> {
+    let referee: Address = env
+        .storage()
+        .instance()
+        .get(&DataKey::Referee)
+        .ok_or(Error::InvalidLog)?;
+    let mut classes = Vec::new(env);
+    for p in players.iter() {
+        classes.push_back(p.class_id);
+    }
+    match RefereeClient::new(env, &referee).try_replay(&info.seed, &info.floors, &classes, log) {
+        Ok(Ok(verdict)) => Ok(verdict),
+        _ => Err(Error::InvalidLog),
+    }
+}
+
+/// Every seat that acted must have signed a prefix of the log reaching past its
+/// last action. The signed message is the XDR of
+/// `("seal", vault_address, match_id, player, len, sha256(log[..len]))`.
+fn check_seals(
+    env: &Env,
+    match_id: u64,
+    players: &Vec<PlayerEntry>,
+    log: &Bytes,
+    seals: &Vec<Seal>,
+    ends: &Vec<u32>,
+) -> Result<(), Error> {
+    for ((player, seal), end) in players.iter().zip(seals.iter()).zip(ends.iter()) {
+        if end == 0 {
+            continue;
+        }
+        if seal.len < end || seal.len > log.len() {
+            return Err(Error::UnsealedActions);
+        }
+        let msg = (
+            symbol_short!("seal"),
+            env.current_contract_address(),
+            match_id,
+            player.address,
+            seal.len,
+            env.crypto().sha256(&log.slice(..seal.len)).to_bytes(),
+        )
+            .to_xdr(env);
+        verify_session(env, &player.session, &msg, &seal.signature)?;
+    }
+    Ok(())
 }
 
 /// Highest score wins; ties go to the lowest `submit_rank` (first to post),

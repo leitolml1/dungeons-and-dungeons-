@@ -14,7 +14,10 @@ export type P2PMessage =
   | { t: 'hello'; address: string; name: string; classId: ClassId }
   | { t: 'roster'; players: { address: string; name: string; classId: ClassId }[] }
   | { t: 'start'; seed: string; matchId: string }
-  | { t: 'action'; n: number; p: number; a: Action }
+  /** `sig`: the mover's seal over the log including this action (absent on an AFK skip by the host). */
+  | { t: 'action'; n: number; p: number; a: Action; sig?: string }
+  /** A skipped player sealing the skip after the fact. */
+  | { t: 'seal'; p: number; len: number; sig: string }
   | { t: 'ping' };
 
 export const roomPeerId = (matchId: bigint | string) =>

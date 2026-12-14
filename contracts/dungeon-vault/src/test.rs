@@ -2,6 +2,7 @@
 extern crate std;
 
 use super::*;
+use dungeon_referee::DungeonReferee;
 use soroban_sdk::{
     testutils::{Address as _, Ledger},
     token::{StellarAssetClient, TokenClient},
@@ -32,7 +33,8 @@ fn setup(n_players: usize) -> Setup<'static> {
     let token_id = sac.address();
     let minter = StellarAssetClient::new(&env, &token_id);
 
-    let vault_id = env.register(DungeonVault, ());
+    let referee = env.register(DungeonReferee, ());
+    let vault_id = env.register(DungeonVault, (referee,));
     let vault = DungeonVaultClient::new(&env, &vault_id);
 
     let creator = Address::generate(&env);
@@ -691,4 +693,239 @@ fn open_match_validates_like_create_and_join() {
         Err(Ok(Error::InvalidPlayerCount))
     );
     assert_eq!(s.token.balance(&s.players[0]), FEE * 10);
+}
+
+// ---------------------------------------------------------------------------
+// The referee: disputes settled by replaying a real match
+// ---------------------------------------------------------------------------
+
+/// A bot match recorded by the game, shared with the engine's parity tests.
+struct Recorded {
+    seed: u64,
+    floors: u32,
+    classes: std::vec::Vec<u32>,
+    log: std::vec::Vec<u8>,
+    scores: std::vec::Vec<u32>,
+}
+
+/// The second fixture: a mage against a rogue on one floor.
+fn recorded() -> Recorded {
+    let text = include_str!("../../dungeon-engine/tests/fixtures/matches.txt");
+    let rows: std::vec::Vec<&str> = text.lines().collect();
+    let head: std::vec::Vec<&str> = rows[3].split(' ').collect();
+    Recorded {
+        seed: head[1].parse().unwrap(),
+        floors: head[2].parse().unwrap(),
+        classes: head[3].split(',').map(|c| c.parse().unwrap()).collect(),
+        log: (0..head[4].len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&head[4][i..i + 2], 16).unwrap())
+            .collect(),
+        scores: rows[5][2..]
+            .split(',')
+            .map(|c| c.parse().unwrap())
+            .collect(),
+    }
+}
+
+/// A match that went through the whole game, waiting on chain for its result.
+struct Played {
+    s: Setup<'static>,
+    id: u64,
+    m: Recorded,
+    /// Log length after each seat's last action.
+    ends: std::vec::Vec<usize>,
+    /// The seat that acted last, and the other one.
+    last: usize,
+    other: usize,
+}
+
+fn played() -> Played {
+    let m = recorded();
+    let s = setup(m.classes.len());
+    // Pick the ledger time that makes match #1 get the recorded seed.
+    let timestamp = m.seed ^ 1_000u64.rotate_left(17) ^ 0x9E37_79B9_7F4A_7C15;
+    s.env.ledger().with_mut(|l| l.timestamp = timestamp);
+    let id = s.vault.open_match(
+        &s.players[0],
+        &s.token_id,
+        &FEE,
+        &2,
+        &m.floors,
+        &m.classes[0],
+        &session_pub(&s.env, &session_key(1)),
+    );
+    let seed = s.vault.join_with_session(
+        &s.players[1],
+        &id,
+        &m.classes[1],
+        &session_pub(&s.env, &session_key(2)),
+    );
+    assert_eq!(seed, m.seed);
+
+    let mut ends = std::vec![0; 2];
+    let mut at = dungeon_engine::HEADER_BYTES;
+    let mut last = 0;
+    while at < m.log.len() {
+        let (entry, next) = dungeon_engine::read_entry(&m.log, at).unwrap();
+        ends[entry.player] = next;
+        last = entry.player;
+        at = next;
+    }
+    Played {
+        s,
+        id,
+        m,
+        ends,
+        last,
+        other: 1 - last,
+    }
+}
+
+impl Played {
+    fn log(&self) -> Bytes {
+        Bytes::from_slice(&self.s.env, &self.m.log)
+    }
+
+    fn log_hash(&self) -> BytesN<32> {
+        self.s.env.crypto().sha256(&self.log()).to_bytes()
+    }
+
+    /// `seat` posts `scores` as the result of the log with hash `log_hash`.
+    fn claims(&self, seat: usize, scores: &[u32], log_hash: &BytesN<32>) {
+        self.s.vault.submit_result(
+            &self.s.players[seat],
+            &self.id,
+            &claim(&self.s, scores),
+            log_hash,
+        );
+    }
+
+    /// `seat`'s signature over the first `len` bytes of the log.
+    fn seal(&self, seat: usize, key: u8, len: usize) -> Seal {
+        let env = &self.s.env;
+        let prefix = Bytes::from_slice(env, &self.m.log[..len]);
+        let msg = (
+            symbol_short!("seal"),
+            self.s.vault.address.clone(),
+            self.id,
+            self.s.players[seat].clone(),
+            len as u32,
+            env.crypto().sha256(&prefix).to_bytes(),
+        )
+            .to_xdr(env);
+        Seal {
+            len: len as u32,
+            signature: sign(env, &session_key(key), &msg),
+        }
+    }
+
+    fn seals(&self) -> Vec<Seal> {
+        Vec::from_array(
+            &self.s.env,
+            [self.seal(0, 1, self.ends[0]), self.seal(1, 2, self.ends[1])],
+        )
+    }
+
+    fn inflated(&self, seat: usize) -> std::vec::Vec<u32> {
+        let mut scores = self.m.scores.clone();
+        scores[seat] = 99_999;
+        scores
+    }
+}
+
+#[test]
+fn the_referee_pays_the_real_winner_after_an_inflated_score() {
+    let p = played();
+    let honest = p.m.scores.clone();
+    let winner = usize::from(honest[1] > honest[0]);
+    let loser = 1 - winner;
+    p.claims(winner, &honest, &p.log_hash());
+    p.claims(loser, &p.inflated(loser), &p.log_hash());
+    assert_eq!(p.s.vault.get_match(&p.id).status, MatchStatus::Disputed);
+
+    p.s.env.set_auths(&[]); // anyone may call the referee
+    p.s.vault.resolve(&p.id, &p.log(), &p.seals());
+
+    let info = p.s.vault.get_match(&p.id);
+    assert_eq!(info.status, MatchStatus::Finished);
+    assert_eq!(info.winner, Some(p.s.players[winner].clone()));
+    assert_eq!(p.s.token.balance(&p.s.players[winner]), FEE * 11);
+    assert_eq!(p.s.token.balance(&p.s.vault.address), 0);
+    let entry = p.s.vault.get_players(&p.id).get(loser as u32).unwrap();
+    assert_eq!(entry.score, honest[loser]);
+}
+
+#[test]
+fn a_log_only_its_last_player_vouches_for_is_refused() {
+    let p = played();
+    p.claims(p.last, &p.m.scores, &p.log_hash());
+    p.claims(p.other, &p.m.scores, &hash(&p.s.env, 9));
+
+    assert_eq!(
+        p.s.vault.try_resolve(&p.id, &p.log(), &p.seals()),
+        Err(Ok(Error::NotEndorsed))
+    );
+    assert_eq!(p.s.token.balance(&p.s.vault.address), FEE * 2);
+}
+
+#[test]
+fn a_rival_who_never_posts_cannot_block_the_referee() {
+    let p = played();
+    p.claims(p.other, &p.m.scores, &p.log_hash());
+
+    p.s.vault.resolve(&p.id, &p.log(), &p.seals());
+
+    assert_eq!(p.s.vault.get_match(&p.id).status, MatchStatus::Finished);
+    assert_eq!(p.s.token.balance(&p.s.vault.address), 0);
+    assert_eq!(
+        p.s.vault.try_resolve(&p.id, &p.log(), &p.seals()),
+        Err(Ok(Error::NotInProgress))
+    );
+}
+
+#[test]
+fn every_player_must_have_sealed_their_own_actions() {
+    let p = played();
+    p.claims(p.other, &p.m.scores, &p.log_hash());
+    let env = &p.s.env;
+
+    let mut short = p.seals();
+    short.set(0, p.seal(0, 1, p.ends[0] - 1));
+    assert_eq!(
+        p.s.vault.try_resolve(&p.id, &p.log(), &short),
+        Err(Ok(Error::UnsealedActions))
+    );
+    let one_seal = Vec::from_array(env, [p.seal(0, 1, p.ends[0])]);
+    assert_eq!(
+        p.s.vault.try_resolve(&p.id, &p.log(), &one_seal),
+        Err(Ok(Error::UnsealedActions))
+    );
+}
+
+#[test]
+#[should_panic]
+fn a_seal_signed_with_another_players_key_is_rejected() {
+    let p = played();
+    p.claims(p.other, &p.m.scores, &p.log_hash());
+    let mut forged = p.seals();
+    forged.set(0, p.seal(0, 2, p.ends[0]));
+    p.s.vault.resolve(&p.id, &p.log(), &forged);
+}
+
+#[test]
+fn a_log_that_stops_early_or_was_altered_is_refused() {
+    let p = played();
+    p.claims(p.other, &p.m.scores, &p.log_hash());
+    let env = &p.s.env;
+
+    let cut = p.log().slice(..p.m.log.len() as u32 - 1);
+    let mut foreign = p.log();
+    foreign.set(9, foreign.get_unchecked(9) ^ 1); // the seed in the header
+    for log in [cut, foreign, Bytes::new(env)] {
+        assert_eq!(
+            p.s.vault.try_resolve(&p.id, &log, &p.seals()),
+            Err(Ok(Error::InvalidLog))
+        );
+    }
 }

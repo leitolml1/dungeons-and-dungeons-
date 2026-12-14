@@ -7,10 +7,10 @@
 import { contract } from '@stellar/stellar-sdk';
 import { Buffer } from 'buffer';
 import { STELLAR } from './config';
-import type { MatchInfo, PlayerEntry, TxResult } from './vaultTypes';
+import type { MatchInfo, PlayerEntry, Seal, TxResult } from './vaultTypes';
 import type { WalletSigner } from './wallet';
 
-export { MatchStatus, type MatchInfo, type PlayerEntry, type TxResult } from './vaultTypes';
+export { MatchStatus, type MatchInfo, type PlayerEntry, type Seal, type TxResult } from './vaultTypes';
 export { errorText, friendlyError, isModalClosed } from './errors';
 
 const specCache = new Map<string, Promise<contract.Spec>>();
@@ -147,6 +147,14 @@ export const vault = {
       match_id: matchId,
       scores,
       actions_hash: Buffer.from(actionsHash),
+    }),
+
+  /** The referee replays the log and pays whoever really won. */
+  resolve: (relayer: WalletSigner, matchId: bigint, log: Uint8Array, seals: Seal[]) =>
+    invoke<void>(STELLAR.vault, relayer, 'resolve', {
+      match_id: matchId,
+      log: Buffer.from(log),
+      seals: seals.map((s) => ({ len: s.len, signature: Buffer.from(s.signature) })),
     }),
 
   /** Refunds (or settles) a match stuck past its result window. */

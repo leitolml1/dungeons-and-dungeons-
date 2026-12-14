@@ -576,9 +576,19 @@ name = "dungeon-engine"
 version = "0.1.0"
 
 [[package]]
+name = "dungeon-referee"
+version = "0.1.0"
+dependencies = [
+ "dungeon-engine",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "dungeon-vault"
 version = "0.1.0"
 dependencies = [
+ "dungeon-engine",
+ "dungeon-referee",
  "ed25519-dalek",
  "soroban-sdk",
 ]

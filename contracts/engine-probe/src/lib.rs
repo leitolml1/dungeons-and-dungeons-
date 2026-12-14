@@ -28,7 +28,7 @@ impl EngineProbe {
         }
         let seats = &ids[..classes.len() as usize];
         match dungeon_engine::replay(seed, floors, seats, &data[..len]) {
-            Ok(game) => Vec::from_slice(&env, &game.scores()),
+            Ok(r) => Vec::from_slice(&env, &r.game.scores()),
             Err(_) => Vec::new(&env),
         }
     }

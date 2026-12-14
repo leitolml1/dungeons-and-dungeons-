@@ -11,7 +11,7 @@ so every client builds the exact same dungeon. Heroes fight their way down:
 
 Slaying a guardian opens the stairs, and the **Lich King** waits on the last floor.
 The match ends when the Lich falls or the round limit runs out. Each player then signs the **whole scoreboard** plus the **SHA-256 hash of the full action log**,
-and the `DungeonVault` contract sends **100 % of the pool** to the winner — only if every signature says the same thing.
+and the `DungeonVault` contract sends **100 % of the pool** to the winner. If the signed results differ, a **referee contract replays the whole match on-chain** and pays whoever really won.
 
 *(The in-game UI is available in Spanish and English.)*
 
@@ -26,7 +26,8 @@ The submission window opened on **2026-12-14**. This project already existed, so
 * The whole deterministic engine (floors, rules, monsters and the action log) ported to an integer-only Rust crate (`contracts/dungeon-engine`), for an on-chain referee. Fixtures written by the TypeScript engine keep the two identical, action by action.
 * The action log is now binary and `actions_hash` commits to it, so a contract can parse and replay it. The combat maths moved to whole numbers.
 * A probe contract measuring what the engine costs on-chain (`contracts/engine-probe`).
-* `DungeonVault` v2: a result only pays when every player signed the same scoreboard. Different claims mark the match `Disputed` and every entry is refundable.
+* `DungeonVault` v2: a result only pays when every player signed the same scoreboard. Different claims mark the match `Disputed`.
+* `DungeonReferee` and `DungeonVault` v3: every move travels signed, and a disputed match is replayed on-chain to pay the real winner.
 * The Testnet tokens now renew their own lifetime, plus `npm run ttl:testnet` for the deployed contracts.
 
 ---
@@ -97,7 +98,8 @@ SOURCE=my-mainnet-key npm run deploy:mainnet      # writes frontend/src/stellar/
 
 | Contract | ID |
 | --- | --- |
-| **DungeonVault** (v2) | [`CDYWNOXWT5KDVAX4FFNNBC4ZJVBGLARCZM75HQOLIJJNXZTX3GVQBIHV`](https://stellar.expert/explorer/testnet/contract/CDYWNOXWT5KDVAX4FFNNBC4ZJVBGLARCZM75HQOLIJJNXZTX3GVQBIHV) |
+| **DungeonVault** | [`CBNOTVDCLDXIPPIR3SP3HO4FV6XCJF2E2EXEIWXHEVDYEPMNPSBCJ3LJ`](https://stellar.expert/explorer/testnet/contract/CBNOTVDCLDXIPPIR3SP3HO4FV6XCJF2E2EXEIWXHEVDYEPMNPSBCJ3LJ) |
+| **DungeonReferee** | [`CB3FDWRCLNRMBRUSX52GJRCREXNPTQZZ5OVA3SPK6GYLJOGMJ6PCQXBD`](https://stellar.expert/explorer/testnet/contract/CB3FDWRCLNRMBRUSX52GJRCREXNPTQZZ5OVA3SPK6GYLJOGMJ6PCQXBD) |
 | tUSDC (SEP-41 test token + faucet) | [`CBGXN64OICCT7PCPFP6FKLV546NLA4OU6YC5TS6IQ5RYGPXLOYBD2QQ6`](https://stellar.expert/explorer/testnet/contract/CBGXN64OICCT7PCPFP6FKLV546NLA4OU6YC5TS6IQ5RYGPXLOYBD2QQ6) |
 | tUSDT0 (SEP-41 test token + faucet) | [`CDXCCPRHGTVISGXO54CITN5IGOEY3RJHIQFCYSPEXYJB3Z4T6EBGANNV`](https://stellar.expert/explorer/testnet/contract/CDXCCPRHGTVISGXO54CITN5IGOEY3RJHIQFCYSPEXYJB3Z4T6EBGANNV) |
 
@@ -106,23 +108,19 @@ The test tokens only exist so anyone can get stake money instantly (`faucet`: 10
 
 ### Example transactions
 
-Both matches ran on the v2 vault on 2026-12-14, from `npm run bot`.
+Both matches ran on 2026-12-14 from `npm run bot`, and in both **one player lied about the score**, so the referee replayed the match.
 
-**Match #1, honest:** 2 bots, 5 tUSDC each, 3 floors, 8262 to 4931 after 76 rounds.
-
-| Step | Transaction |
-| --- | --- |
-| `open_match` (room + first deposit) | [`7b1ef3c2…`](https://stellar.expert/explorer/testnet/tx/7b1ef3c2566b5a2443c5bb570894c1bc37cbff6ee74fc365c84d29b682c6b055) |
-| `join_with_session` (last seat, match starts) | [`d615d116…`](https://stellar.expert/explorer/testnet/tx/d615d116ca333235187bc2fcbacfae1061d52dad456e10375c1a0913ee15a2a0) |
-| `submit_signed` `[4931, 8262]` by player 1 | [`eed3de3f…`](https://stellar.expert/explorer/testnet/tx/eed3de3f79c51283f9e2b9b8efabe5822fd584a650c3140b8d45933541b0b9d4) |
-| `submit_signed` `[4931, 8262]` by player 2 → pays 10 tUSDC | [`ac5b3e7c…`](https://stellar.expert/explorer/testnet/tx/ac5b3e7ca8e92a28579fef62c48893d8b07a8b79e597448589f9e3fb6a556117) |
-
-**Match #2, one player lies:** `npm run bot -- 2 5 1 liar`.
+**2 players, 3 floors, 298 actions** (81 M instructions):
 
 | Step | Transaction |
 | --- | --- |
-| `submit_signed` `[1160, 1983]` by the honest player | [`b80e17c2…`](https://stellar.expert/explorer/testnet/tx/b80e17c231eb9efae22fab6f576698dc52ca68c9658e8342029bff0d2e4f214e) |
-| `submit_signed` `[1160, 2983]` by the liar → `Disputed`, nobody paid | [`9bacd28e…`](https://stellar.expert/explorer/testnet/tx/9bacd28e11aaeed25622b290a9d4ddfceb890651ba644d31988db0e00a7fe8e3) |
+| `open_match` (room + first deposit) | [`d58e7bf3…`](https://stellar.expert/explorer/testnet/tx/d58e7bf35d24f302e876c1cbcd1db5459b1e281ce46acaa5db21b4f67a2263ab) |
+| `join_with_session` (last seat, match starts) | [`7a29d22d…`](https://stellar.expert/explorer/testnet/tx/7a29d22d8650d1dbca5ce2f1a162db19f07b0b57d2e9b491b67382e90bc6c41a) |
+| `submit_signed` `[5554, 7687]` by the honest player | [`6a4b21b2…`](https://stellar.expert/explorer/testnet/tx/6a4b21b221b80cbc2f96a9d515f3f2953d05d155ff62eb8ed244f6ea5d5a0497) |
+| `submit_signed` `[5554, 8687]` by the liar → `Disputed` | [`d1763f6a…`](https://stellar.expert/explorer/testnet/tx/d1763f6af3e1f1cb7e505457872985044419da28846eb048fc1f6975ed009859) |
+| `resolve` → replayed, real winner paid 10 tUSDC | [`0b69516b…`](https://stellar.expert/explorer/testnet/tx/0b69516b22d6a9758d4834c794ef861a3b27a69e750bb3605546c0b8d77163a8) |
+
+**4 players, 5 floors, 842 actions** (210 M of the 400 M instruction limit, 0.013 XLM): `resolve` [`e1531bb6…`](https://stellar.expert/explorer/testnet/tx/e1531bb62aeeed82c85c3ca51817f204e123adfe5a4868b51543887ea3220f47).
 
 ---
 
@@ -144,9 +142,10 @@ flowchart LR
 
 | Layer | Path | Notes |
 | --- | --- | --- |
-| Smart contract | `contracts/dungeon-vault` | Escrow, seed, depth, signed results, disputes, payout. 28 tests. |
+| Smart contract | `contracts/dungeon-vault` | Escrow, seed, depth, signed results, disputes, payout. 34 tests. |
+| Referee | `contracts/dungeon-referee` | Replays an action log and returns the scores. No storage, no funds. |
 | Test token | `contracts/test-token` | Minimal SEP-41 token with a public faucet. 3 tests. |
-| Rust engine | `contracts/dungeon-engine` | Integer-only port of the whole engine, replayed against the TypeScript one. Not yet wired into the vault. |
+| Rust engine | `contracts/dungeon-engine` | Integer-only port of the whole engine, checked against the TypeScript one action by action. |
 | Deterministic engine | `frontend/src/core` | **No React / Three imports.** Same seed + same actions ⇒ same match, bit-for-bit. |
 | 3D scene | `frontend/src/components/3d` | Procedural low-poly heroes, 6 monster and 5 boss models, 5 floor themes, optional `.glb` override, bloom, animation queues. Loaded as its own chunk (see *Performance*). |
 | UI | `frontend/src/components/ui` | Lobby, class selector, HUD, combat log, victory & settlement. |
@@ -158,7 +157,9 @@ flowchart LR
 * **Seed on-chain.** `start_match` computes `seed = timestamp ⊕ rotl(sequence, 17)` (mixed with the match id). Nobody can pick the map.
 * **Deterministic engine.** Map generation, damage variance and crits all come from Mulberry32 states stored in the game state; `applyAction` is a pure reducer.
 * **Ordered action stream.** Only the player whose turn it is can act; actions travel over WebRTC (star topology, the room creator relays). Every client applies them in the same order.
-* **Signed scoreboard.** At the end every player signs all the scores plus `actions_hash = SHA-256(seed | canonical action log)`. The pool moves only if they all match; anybody can re-run `replay(seed, players, log)` to audit a match (the **Verificar replay** button does exactly that).
+* **Signed scoreboard.** At the end every player signs all the scores plus `actions_hash = SHA-256(binary action log)`. If they all match, the pool moves at once.
+* **Sealed moves.** Every move travels with its player's signature over the log so far, and a move without a valid one is ignored.
+* **On-chain referee.** When scoreboards differ, anyone can post the log and the seals to `resolve`. The referee replays the match with the same rules, compiled from Rust.
 
 ---
 
@@ -170,6 +171,7 @@ flowchart LR
 | `join_with_session(player, match_id, class_id, session) → u64` | player | Deposits and registers a session key. The last seat starts the match and returns the seed. |
 | `create_match` · `join_match` · `start_match` · `start_signed` | creator / player | The same steps one at a time, or an early start. |
 | `submit_signed(match_id, player, scores, actions_hash, signature)` | session key | The whole scoreboard, one score per seat; anyone may relay it. `submit_result` is the wallet-signed twin. |
+| `resolve(match_id, log, seals)` | anyone | Replays the match and pays the real winner. Needs every player's seal over their own moves, and a player other than the last one to act must have posted that log's hash. |
 | `claim_prize(match_id) → i128` | anyone | Pays `entry_fee × players` to the winner, exactly once. |
 | `cancel_match(creator, match_id)` | creator | Refunds everybody while the room is still waiting. |
 | `force_finish(match_id)` | anyone | After ~30 min per floor: pays a stalled match if at least half the seats posted the same scoreboard, otherwise (or if disputed) refunds everybody. |
@@ -291,7 +293,7 @@ npm run build:contracts  # stellar contract build
 npm run deploy:testnet   # deploy vault + tUSDC + tUSDT0, rewrites deployments.testnet.json
 VAULT_ONLY=1 npm run deploy:testnet   # redeploy only the vault, keep the faucet tokens
 npm run bot              # full on-chain bot match from the CLI
-npm run bot -- 2 5 1 liar   # one bot inflates its score: nobody is paid
+npm run bot -- 2 5 1 liar   # one bot inflates its score: the referee settles it
 npm run ttl:testnet      # keep the deployed contracts from being archived
 npm run engine:fixtures  # after changing the generator: refresh the Rust parity fixtures
 ```
@@ -303,27 +305,34 @@ npm run engine:fixtures  # after changing the generator: refresh the Rust parity
 ```
 contracts/dungeon-vault     Soroban escrow + match registry (lib.rs, test.rs)
 contracts/test-token        SEP-41 test token with faucet
+contracts/dungeon-referee   replays disputed matches on-chain
 contracts/dungeon-engine    Rust port of the deterministic engine (+ parity fixtures)
 contracts/engine-probe      measures what that engine costs on-chain
 frontend/src/core           prng · dungeonGen · classes · combatEngine · botAI (+ core.test.ts)
 frontend/src/components/3d  GameScene · DungeonScene · BoardTiles · themes · CharacterMesh · EnemyMesh · monsters · Loot · bake · Effects · overlay
 frontend/src/components/ui  LobbyModal · ClassSelector · HUD · Minimap · FloorTransition · VictoryModal
 frontend/src/stellar        config · wallet · contractClient · p2pSync
-frontend/src/store          useGameStore · settlement · fxStore
+frontend/src/store          useGameStore · settlement · seals · fxStore
 scripts/                    deploy-testnet.sh · extend-ttl-testnet.sh · run-bot-match.ts · gen-engine-fixtures.ts
 wasm/                       built contract artifacts
 ```
 
 ## ⚠️ Trust model & roadmap
 
-Every player signs the whole scoreboard, so **nobody can raise their own score alone**: a result only pays when the players who lose by it signed it too.
+A pool only moves when **every player signed the same scoreboard**, or when **the match itself replays to it**.
+
+* Lying about the score gets you nothing: the referee recomputes it.
+* Nobody can invent another player's moves: each one needs their seal.
+* Nobody can rewrite their own final turn either: a log is only accepted if somebody else posted it as their result.
 
 Still open:
 
-* A loser can sign a different scoreboard on purpose. That gets the match disputed and their entry refunded instead of lost.
-* If a rival never posts, a single result of two settles after the window.
+* If the player who acted last is honest and the other posts a different log hash in a two-player match, the referee cannot endorse either version and both entries are refunded.
+* Two players colluding in a 3-4 player match could rewrite their own trailing turns and endorse each other.
+* The room host can skip a turn early. It changes the game, not the proof.
+* The referee trusts the dungeon seed, which is public once the match starts.
 
-The on-chain referee will close both: the contract replays the signed action log and pays the real winner. The engine it needs is ported (`contracts/dungeon-engine`), and replaying the longest recorded match, 861 actions on 5 floors, costs 54% of one transaction. Wiring it into the vault is the next step. Later: ranked matchmaking and tournaments with sponsored pools.
+Later: ranked matchmaking and tournaments with sponsored pools.
 
 ## License
 

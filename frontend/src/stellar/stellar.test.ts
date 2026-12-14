@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setLang } from '../core/i18n';
 import { STELLAR, fromUnits, shortAddr, toUnits } from './config';
 import { errorText, friendlyError, isModalClosed } from './contractClient';
-import { newSessionKey, resultMessage, signWith, startMessage } from './session';
+import { isSealValid, newSessionKey, resultMessage, sealLog, sealMessage, signWith, startMessage } from './session';
 
 const PLAYER = Keypair.random().publicKey();
 const HASH = Uint8Array.from({ length: 32 }, (_, i) => i);
@@ -42,6 +42,28 @@ describe('session keys (sign once, settle without the wallet)', () => {
     // A different score (a forged result) does not match the signature.
     expect(key.keypair.verify(Buffer.from(resultMessage(1n, PLAYER, [9999, 20], HASH)), Buffer.from(sig))).toBe(false);
     expect(newSessionKey().keypair.verify(Buffer.from(msg), Buffer.from(sig))).toBe(false);
+  });
+});
+
+describe('seals (a player vouching for their own actions)', () => {
+  const LOG = Uint8Array.from({ length: 30 }, (_, i) => i);
+
+  it('binds vault, match, player, length and the hash of that much log', () => {
+    const [tag, vault, matchId, player, len, digest] = decode(sealMessage(7n, PLAYER, LOG));
+    expect([tag, vault, matchId, player, len]).toEqual(['seal', STELLAR.vault, 7n, PLAYER, 30]);
+    expect(digest).toHaveLength(32);
+  });
+
+  it('is accepted only from the registered key, for that exact log', () => {
+    const key = newSessionKey();
+    const seal = sealLog(key, 7n, PLAYER, LOG);
+    const check = (publicKey: Uint8Array, prefix: Uint8Array) => isSealValid(publicKey, 7n, PLAYER, prefix, seal.signature);
+
+    expect(seal.len).toBe(30);
+    expect(check(key.publicKey, LOG)).toBe(true);
+    expect(check(newSessionKey().publicKey, LOG)).toBe(false);
+    expect(check(key.publicKey, LOG.slice(0, 29))).toBe(false);
+    expect(check(new Uint8Array(3), LOG)).toBe(false);
   });
 });
 
