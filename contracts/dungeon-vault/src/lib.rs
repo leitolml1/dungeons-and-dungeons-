@@ -10,17 +10,21 @@
 //!    (their only signature). The last seat starts the match: a deterministic
 //!    `seed` is derived from the ledger and every client generates the exact
 //!    same multi-floor dungeon from it.
-//! 3. `submit_signed` – each player posts `score` + `actions_hash` (SHA-256 of
-//!    the action log, so any match can be replayed and audited) signed by the
-//!    throw-away ed25519 *session key* they registered when paying. Anyone may
-//!    relay it, so no wallet pops up mid-game.
-//! 4. When the last result lands, 100 % of the pool is paid to the winner in that same
-//!    call: there is nothing left to claim.
+//! 3. `submit_signed` – each player posts the WHOLE scoreboard (one score per
+//!    seat) + `actions_hash` (SHA-256 of the action log, so any match can be
+//!    replayed and audited) signed by the throw-away ed25519 *session key* they
+//!    registered when paying. Anyone may relay it, so no wallet pops up mid-game.
+//! 4. When the last result lands and every player posted the same one, 100 % of
+//!    the pool is paid to the winner in that same call. If they differ, nobody is
+//!    paid: the match is `Disputed` and every deposit is refundable.
+//!
+//! Nobody can raise their own score alone, because it only counts when the
+//! players who lose by it sign it too.
 //!
 //! Wallet-signed equivalents remain (`create_match` + `join_match`, `start_match`,
 //! `submit_result`, `claim_prize`), plus `start_signed` to start a room early.
 //! Safety valves: `cancel_match` (refund while waiting) and `force_finish`
-//! (settle a stalled match after `RESULT_WINDOW_LEDGERS` per dungeon floor).
+//! (close a stalled or disputed match after `RESULT_WINDOW_LEDGERS` per floor).
 #![no_std]
 
 use soroban_sdk::{
@@ -53,6 +57,9 @@ pub enum MatchStatus {
     InProgress = 1,
     Finished = 2,
     Cancelled = 3,
+    /// The players posted different results; the pool stays locked until the
+    /// result window closes and is then refunded.
+    Disputed = 4,
 }
 
 #[contracttype]
@@ -61,6 +68,8 @@ pub struct PlayerEntry {
     pub address: Address,
     pub class_id: u32,
     pub score: u32,
+    /// The scoreboard this player posted, by seat (empty until they do).
+    pub claim: Vec<u32>,
     pub actions_hash: BytesN<32>,
     pub has_submitted: bool,
     /// 1-based submission order (0 = not submitted). Used as the tie-breaker:
@@ -120,6 +129,8 @@ pub enum Error {
     InvalidFloors = 17,
     /// The player joined without a session key, so only a wallet-signed call works.
     NoSessionKey = 18,
+    /// A result needs exactly one score per seat.
+    InvalidScores = 19,
 }
 
 // ---------------------------------------------------------------------------
@@ -161,8 +172,15 @@ pub struct ResultSubmitted {
     #[topic]
     pub match_id: u64,
     pub player: Address,
-    pub score: u32,
+    pub scores: Vec<u32>,
     pub actions_hash: BytesN<32>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchDisputed {
+    #[topic]
+    pub match_id: u64,
 }
 
 #[contractevent]
@@ -305,28 +323,29 @@ impl DungeonVault {
         begin(&env, &mut info, &players)
     }
 
-    /// Posts the final score and the SHA-256 hash of the player's action log.
-    /// When the last player submits, the winner is decided and paid automatically.
+    /// Posts the final scoreboard (one score per seat) and the SHA-256 hash of
+    /// the action log. When the last player submits, a unanimous result is paid
+    /// out automatically; any difference marks the match as disputed.
     pub fn submit_result(
         env: Env,
         player: Address,
         match_id: u64,
-        score: u32,
+        scores: Vec<u32>,
         actions_hash: BytesN<32>,
     ) -> Result<(), Error> {
         player.require_auth();
-        record_result(&env, player, match_id, score, actions_hash)
+        record_result(&env, player, match_id, scores, actions_hash)
     }
 
     /// `submit_result` signed with the player's session key: anyone may relay
     /// it, so the player's wallet is not asked to sign again at the end. The
     /// signed message is the XDR of
-    /// `("result", vault_address, match_id, player, score, actions_hash)`.
+    /// `("result", vault_address, match_id, player, scores, actions_hash)`.
     pub fn submit_signed(
         env: Env,
         match_id: u64,
         player: Address,
-        score: u32,
+        scores: Vec<u32>,
         actions_hash: BytesN<32>,
         signature: BytesN<64>,
     ) -> Result<(), Error> {
@@ -340,12 +359,12 @@ impl DungeonVault {
             env.current_contract_address(),
             match_id,
             player.clone(),
-            score,
+            scores.clone(),
             actions_hash.clone(),
         )
             .to_xdr(&env);
         verify_session(&env, &entry.session, &msg, &signature)?;
-        record_result(&env, player, match_id, score, actions_hash)
+        record_result(&env, player, match_id, scores, actions_hash)
     }
 
     /// Pays 100 % of the pool to the winner if it was not paid automatically
@@ -382,26 +401,35 @@ impl DungeonVault {
         Ok(())
     }
 
-    /// Settles a stalled match after the result window (longer for deeper
-    /// raids): the best submitted score wins; if nobody submitted, every
-    /// deposit is refunded.
+    /// Closes a match that could not settle by itself, after the result window
+    /// (longer for deeper raids). A stalled match is paid if at least half the
+    /// seats posted and they all agree, so leaving does not veto a result.
+    /// Otherwise (disputed, silent or contradictory) every deposit is refunded.
     pub fn force_finish(env: Env, match_id: u64) -> Result<(), Error> {
         let mut info = load_match(&env, match_id)?;
-        if info.status != MatchStatus::InProgress {
+        let disputed = info.status == MatchStatus::Disputed;
+        if !disputed && info.status != MatchStatus::InProgress {
             return Err(Error::NotInProgress);
         }
         if env.ledger().sequence() < info.started_ledger.saturating_add(result_window(&info)) {
             return Err(Error::WindowStillOpen);
         }
         let players = load_players(&env, match_id);
-        if players.iter().any(|p| p.has_submitted) {
-            finalize(&env, &mut info, &players);
+        let posted = players.iter().filter(|p| p.has_submitted).count() as u32;
+        let agreed = if !disputed && posted * 2 >= players.len() {
+            agreed_claim(&players)
         } else {
-            info.status = MatchStatus::Cancelled;
-            info.prize_claimed = true;
-            save_match(&env, &info);
-            let refunded = refund_all(&env, &info, &players);
-            MatchCancelled { match_id, refunded }.publish(&env);
+            None
+        };
+        match agreed {
+            Some(scores) => finalize(&env, &mut info, &players, &scores),
+            None => {
+                info.status = MatchStatus::Cancelled;
+                info.prize_claimed = true;
+                save_match(&env, &info);
+                let refunded = refund_all(&env, &info, &players);
+                MatchCancelled { match_id, refunded }.publish(&env);
+            }
         }
         Ok(())
     }
@@ -525,6 +553,7 @@ fn seat(
         address: player.clone(),
         class_id,
         score: 0,
+        claim: Vec::new(env),
         actions_hash: BytesN::from_array(env, &[0u8; 32]),
         has_submitted: false,
         submit_rank: 0,
@@ -592,7 +621,7 @@ fn record_result(
     env: &Env,
     player: Address,
     match_id: u64,
-    score: u32,
+    scores: Vec<u32>,
     actions_hash: BytesN<32>,
 ) -> Result<(), Error> {
     let mut info = load_match(env, match_id)?;
@@ -604,13 +633,17 @@ fn record_result(
         .iter()
         .position(|p| p.address == player)
         .ok_or(Error::NotAPlayer)? as u32;
+    if scores.len() != players.len() {
+        return Err(Error::InvalidScores);
+    }
 
     let mut entry = players.get_unchecked(idx);
     if entry.has_submitted {
         return Err(Error::AlreadySubmitted);
     }
     let rank = players.iter().filter(|p| p.has_submitted).count() as u32 + 1;
-    entry.score = score;
+    entry.score = scores.get_unchecked(idx);
+    entry.claim = scores.clone();
     entry.actions_hash = actions_hash.clone();
     entry.has_submitted = true;
     entry.submit_rank = rank;
@@ -620,15 +653,32 @@ fn record_result(
     ResultSubmitted {
         match_id,
         player,
-        score,
+        scores,
         actions_hash,
     }
     .publish(env);
 
     if rank == players.len() {
-        finalize(env, &mut info, &players);
+        match agreed_claim(&players) {
+            Some(agreed) => finalize(env, &mut info, &players, &agreed),
+            None => {
+                info.status = MatchStatus::Disputed;
+                save_match(env, &info);
+                MatchDisputed { match_id }.publish(env);
+            }
+        }
     }
     Ok(())
+}
+
+/// The scoreboard every posted result states, `None` if two differ (in scores or
+/// action log) or nobody posted.
+fn agreed_claim(players: &Vec<PlayerEntry>) -> Option<Vec<u32>> {
+    let mut posted = players.iter().filter(|p| p.has_submitted);
+    let first = posted.next()?;
+    posted
+        .all(|p| p.claim == first.claim && p.actions_hash == first.actions_hash)
+        .then_some(first.claim)
 }
 
 /// Transfers the whole pool to the recorded winner and marks it paid.
@@ -647,26 +697,39 @@ fn pay_winner(env: &Env, info: &mut MatchInfo) -> Result<i128, Error> {
     Ok(pool)
 }
 
-/// Highest score wins; ties go to the lowest `submit_rank` (first to post).
-fn pick_winner(players: &Vec<PlayerEntry>) -> Option<Address> {
-    let mut best: Option<PlayerEntry> = None;
-    for p in players.iter().filter(|p| p.has_submitted) {
-        best = match best {
-            None => Some(p),
-            Some(b)
-                if p.score > b.score || (p.score == b.score && p.submit_rank < b.submit_rank) =>
-            {
-                Some(p)
-            }
-            keep => keep,
-        };
+/// Highest score wins; ties go to the lowest `submit_rank` (first to post),
+/// and a seat that never posted loses a tie against one that did.
+fn pick_winner(players: &Vec<PlayerEntry>, scores: &Vec<u32>) -> Option<Address> {
+    let rank = |p: &PlayerEntry| {
+        if p.has_submitted {
+            p.submit_rank
+        } else {
+            u32::MAX
+        }
+    };
+    let mut best: Option<(u32, u32, Address)> = None;
+    for (p, score) in players.iter().zip(scores.iter()) {
+        let better = best
+            .as_ref()
+            .is_none_or(|(top, first, _)| score > *top || (score == *top && rank(&p) < *first));
+        if better {
+            best = Some((score, rank(&p), p.address));
+        }
     }
-    best.map(|b| b.address)
+    best.map(|(_, _, winner)| winner)
 }
 
-/// Decides the winner and pays them in the same call (winner takes all).
-fn finalize(env: &Env, info: &mut MatchInfo, players: &Vec<PlayerEntry>) {
-    info.winner = pick_winner(players);
+/// Records the agreed scores, decides the winner and pays them in the same call
+/// (winner takes all).
+fn finalize(env: &Env, info: &mut MatchInfo, players: &Vec<PlayerEntry>, scores: &Vec<u32>) {
+    let mut settled = Vec::new(env);
+    for (mut p, score) in players.iter().zip(scores.iter()) {
+        p.score = score;
+        settled.push_back(p);
+    }
+    save_players(env, info.id, &settled);
+
+    info.winner = pick_winner(players, scores);
     info.status = MatchStatus::Finished;
     save_match(env, info);
     MatchFinished {

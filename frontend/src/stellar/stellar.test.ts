@@ -19,12 +19,12 @@ describe('session keys (sign once, settle without the wallet)', () => {
   });
 
   it('encodes the result exactly as the contract rebuilds it', () => {
-    const [tag, vault, matchId, player, score, hash] = decode(resultMessage(7n, PLAYER, 1234, HASH));
+    const [tag, vault, matchId, player, scores, hash] = decode(resultMessage(7n, PLAYER, [1234, 56], HASH));
     expect(tag).toBe('result');
     expect(vault).toBe(Address.fromString(STELLAR.vault).toString());
     expect(matchId).toBe(7n);
     expect(player).toBe(PLAYER);
-    expect(score).toBe(1234);
+    expect(scores).toEqual([1234, 56]);
     expect(Buffer.from(hash).equals(Buffer.from(HASH))).toBe(true);
   });
 
@@ -35,12 +35,12 @@ describe('session keys (sign once, settle without the wallet)', () => {
 
   it('produces a signature only the registered key verifies, for that exact message', () => {
     const key = newSessionKey();
-    const msg = resultMessage(1n, PLAYER, 500, HASH);
+    const msg = resultMessage(1n, PLAYER, [500, 20], HASH);
     const sig = signWith(key, msg);
     expect(sig).toHaveLength(64);
     expect(key.keypair.verify(Buffer.from(msg), Buffer.from(sig))).toBe(true);
     // A different score (a forged result) does not match the signature.
-    expect(key.keypair.verify(Buffer.from(resultMessage(1n, PLAYER, 9999, HASH)), Buffer.from(sig))).toBe(false);
+    expect(key.keypair.verify(Buffer.from(resultMessage(1n, PLAYER, [9999, 20], HASH)), Buffer.from(sig))).toBe(false);
     expect(newSessionKey().keypair.verify(Buffer.from(msg), Buffer.from(sig))).toBe(false);
   });
 });

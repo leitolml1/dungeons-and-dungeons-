@@ -24,6 +24,7 @@ const VAULT_ERRORS: Record<number, [string, string]> = {
   16: ['No hay ganador', 'There is no winner'],
   17: ['Profundidad inválida (1-5 pisos)', 'Invalid depth (1-5 floors)'],
   18: ['Este jugador entró sin llave de sesión: firma con tu wallet', 'This player joined without a session key: sign with your wallet'],
+  19: ['El resultado no tiene un puntaje por jugador', 'The result does not have one score per player'],
 };
 
 const TOKEN_ERRORS: Record<number, [string, string]> = {

@@ -221,7 +221,7 @@
   ],
   "ledger": {
     "protocol_version": 25,
-    "sequence_number": 1361,
+    "sequence_number": 1360,
     "timestamp": 1765400000,
     "network_id": "0000000000000000000000000000000000000000000000000000000000000000",
     "base_reserve": 0,
@@ -472,6 +472,14 @@
                       },
                       {
                         "key": {
+                          "symbol": "claim"
+                        },
+                        "val": {
+                          "vec": []
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "class_id"
                         },
                         "val": {
@@ -528,6 +536,14 @@
                         },
                         "val": {
                           "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4"
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "claim"
+                        },
+                        "val": {
+                          "vec": []
                         }
                       },
                       {

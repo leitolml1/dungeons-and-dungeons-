@@ -4,11 +4,13 @@
  * Testnet using the real DungeonVault contract and tUSDC stakes, with the same
  * one-signature flow as the game: each player signs only its deposit, results
  * are signed by session keys and relayed by a third account, and the contract
- * pays the winner automatically with the last result.
+ * pays the winner automatically with the last result — only if every player
+ * signed the same scoreboard.
  *
  *   npm run bot                 # 2 bots, 5 tUSDC entry, 3 floors
  *   npm run bot -- 3 10         # 3 bots, 10 tUSDC entry
  *   npm run bot -- 2 5 5        # 2 bots, 5 tUSDC entry, full 5-floor raid
+ *   npm run bot -- 2 5 1 liar   # the last bot inflates its score: nobody is paid
  *
  * Prints every transaction hash with a stellar.expert link — handy to paste
  * into the README as proof of a working deployment.
@@ -19,10 +21,12 @@ import { CLASSES } from '../frontend/src/core/classes';
 import { applyAction, createGame, finalStandings, hashActions, toHex } from '../frontend/src/core/combatEngine';
 import { MAX_FLOORS, type ClassId, type LoggedAction, type PlayerSetup } from '../frontend/src/core/types';
 import { STELLAR, fromUnits, toUnits, txUrl } from '../frontend/src/stellar/config';
-import { friendlyError, token, vault } from '../frontend/src/stellar/contractClient';
+import { MatchStatus, friendlyError, token, vault } from '../frontend/src/stellar/contractClient';
+import { scoreboard } from '../frontend/src/store/settlement';
 import { newSessionKey, resultMessage, signWith } from '../frontend/src/stellar/session';
 import { ensureFunded, keypairSigner } from '../frontend/src/stellar/wallet';
 
+const liar = process.argv[5] === 'liar';
 const nBots = Math.min(4, Math.max(2, Number(process.argv[2] ?? 2)));
 const fee = toUnits(process.argv[3] ?? '5');
 const floors = Math.min(MAX_FLOORS, Math.max(1, Number(process.argv[4] ?? 3)));
@@ -85,14 +89,22 @@ async function main() {
 
   const before = new Map<string, bigint>();
   for (const s of signers) before.set(s.address, await token.balance(tokenId, s.address));
+  // Every player signs the same scoreboard: one score per seat.
+  const scores = scoreboard(await vault.getPlayers(matchId), standings);
   for (const [i, s] of signers.entries()) {
-    const score = standings.find((st) => st.idx === i)!.finalScore;
-    const sig = signWith(sessions[i], resultMessage(matchId, s.address, score, hash));
-    const r = await vault.submitSigned(relayer, matchId, s.address, score, hash, sig);
-    log(`${s.label} result ${score} (session-signed)`, r.hash);
+    const lying = liar && i === signers.length - 1;
+    const claim = lying ? scores.with(i, Math.max(...scores) + 1_000) : scores;
+    const sig = signWith(sessions[i], resultMessage(matchId, s.address, claim, hash));
+    const r = await vault.submitSigned(relayer, matchId, s.address, claim, hash, sig);
+    log(`${s.label} signs [${claim.join(', ')}]${lying ? ' (lie)' : ''}`, r.hash);
   }
 
   const info = await vault.getMatch(matchId);
+  if (liar) {
+    if (info.status !== MatchStatus.Disputed) throw new Error('a forged scoreboard should have disputed the match');
+    console.log('\n🛡  The results differ: nobody was paid and every entry is refundable after the window.\n');
+    return;
+  }
   if (!info.prize_claimed) throw new Error('the pool should have been paid with the last result');
   const winnerBal = await token.balance(tokenId, info.winner!);
   const gained = winnerBal - (before.get(info.winner!) ?? 0n);

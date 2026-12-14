@@ -431,6 +431,14 @@
                       },
                       {
                         "key": {
+                          "symbol": "claim"
+                        },
+                        "val": {
+                          "vec": []
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "class_id"
                         },
                         "val": {
@@ -487,6 +495,14 @@
                         },
                         "val": {
                           "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4"
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "claim"
+                        },
+                        "val": {
+                          "vec": []
                         }
                       },
                       {

@@ -4,6 +4,8 @@ export enum MatchStatus {
   InProgress = 1,
   Finished = 2,
   Cancelled = 3,
+  /** The players signed different results: nobody is paid, deposits come back. */
+  Disputed = 4,
 }
 
 export interface MatchInfo {
@@ -26,6 +28,8 @@ export interface PlayerEntry {
   address: string;
   class_id: number;
   score: number;
+  /** The scoreboard this player signed, by seat (empty until they do). */
+  claim: number[];
   /** 32 bytes (a Buffer at runtime, typed as its base class). */
   actions_hash: Uint8Array;
   has_submitted: boolean;

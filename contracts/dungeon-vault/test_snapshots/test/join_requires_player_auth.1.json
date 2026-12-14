@@ -358,6 +358,14 @@
                       },
                       {
                         "key": {
+                          "symbol": "claim"
+                        },
+                        "val": {
+                          "vec": []
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "class_id"
                         },
                         "val": {

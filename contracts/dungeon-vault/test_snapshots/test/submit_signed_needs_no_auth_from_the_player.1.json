@@ -97,7 +97,7 @@
                   "u32": 0
                 },
                 {
-                  "bytes": "fd1724385aa0c75b64fb78cd602fa1d991fdebf76b13c58ed702eac835e9f618"
+                  "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
                 }
               ]
             }
@@ -146,7 +146,7 @@
                   "u32": 1
                 },
                 {
-                  "bytes": "43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c"
+                  "bytes": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
                 }
               ]
             }
@@ -432,6 +432,21 @@
                       },
                       {
                         "key": {
+                          "symbol": "claim"
+                        },
+                        "val": {
+                          "vec": [
+                            {
+                              "u32": 42
+                            },
+                            {
+                              "u32": 0
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "class_id"
                         },
                         "val": {
@@ -459,7 +474,7 @@
                           "symbol": "session"
                         },
                         "val": {
-                          "bytes": "fd1724385aa0c75b64fb78cd602fa1d991fdebf76b13c58ed702eac835e9f618"
+                          "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
                         }
                       },
                       {
@@ -492,6 +507,14 @@
                       },
                       {
                         "key": {
+                          "symbol": "claim"
+                        },
+                        "val": {
+                          "vec": []
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "class_id"
                         },
                         "val": {
@@ -519,7 +542,7 @@
                           "symbol": "session"
                         },
                         "val": {
-                          "bytes": "43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c"
+                          "bytes": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
                         }
                       },
                       {

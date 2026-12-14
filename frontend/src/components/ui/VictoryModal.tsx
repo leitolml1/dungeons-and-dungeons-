@@ -32,7 +32,9 @@ function useCountUp(target: number, ms = 1400) {
 }
 
 const steps = () => [tr('Resultados firmados', 'Results signed'), tr('Rivales confirman', 'Rivals confirm'), tr('Pago automático', 'Automatic payout')];
-const STEP_OF = { submitting: 0, waiting: 1, claiming: 2, done: 3, error: -1, offline: -1 } as const;
+const STEP_OF = { submitting: 0, waiting: 1, claiming: 2, done: 3, disputed: 1, refunded: -1, error: -1, offline: -1 } as const;
+
+const MESSAGE_TONE: Partial<Record<keyof typeof STEP_OF, string>> = { error: 'text-rose-300', disputed: 'text-amber-300' };
 
 function Settlement() {
   const result = useGameStore((s) => s.result);
@@ -67,7 +69,7 @@ function Settlement() {
         })}
       </div>
       {(result.message || result.phase === 'error') && (
-        <div className={`mt-2 text-center text-xs ${result.phase === 'error' ? 'text-rose-300' : 'text-slate-400'}`}>{result.message ?? tr('Error on-chain', 'On-chain error')}</div>
+        <div className={`mt-2 text-center text-xs ${MESSAGE_TONE[result.phase] ?? 'text-slate-400'}`}>{result.message ?? tr('Error on-chain', 'On-chain error')}</div>
       )}
     </div>
   );
@@ -80,9 +82,11 @@ export function VictoryModal() {
   const score = useCountUp(top?.finalScore ?? 0);
   const prize = useCountUp(result?.prize !== undefined ? Number(fromUnits(result.prize)) : 0, 1800);
   const myIdx = localSeats[0] ?? 0;
-  const iWon = top?.idx === myIdx;
+  // No payout on-chain: the local ranking must not read as a win.
+  const voided = result?.phase === 'disputed' || result?.phase === 'refunded';
+  const iWon = !voided && top?.idx === myIdx;
   // Fanfare / lament when the results open, coins when the pot lands in this wallet.
-  useStinger(result && top ? `${result.hashHex}:${iWon}` : null, iWon ? 'victory' : 'defeat');
+  useStinger(result && top && !voided ? `${result.hashHex}:${iWon}` : null, iWon ? 'victory' : 'defeat');
   useStinger(result?.phase === 'done' && result.claimed && iWon ? result.hashHex : null, 'payout');
   if (!result || !game || !top) return null;
   const pending = result.phase === 'submitting' || result.phase === 'waiting' || result.phase === 'claiming';
@@ -109,14 +113,18 @@ export function VictoryModal() {
             </div>
           </div>
           <div className="mt-1 text-[11px] font-bold tracking-[0.5em] uppercase" style={{ color: iWon ? '#f0cd7c' : '#fda4af' }}>
-            {iWon ? tr('Victoria', 'Victory') : tr('Derrota', 'Defeat')}
+            {voided ? tr('Sin ganador', 'No winner') : iWon ? tr('Victoria', 'Victory') : tr('Derrota', 'Defeat')}
           </div>
           <h2 className={`font-deco text-[clamp(2rem,5vw,3rem)] leading-tight font-black ${iWon ? 'text-gold drop-shadow-[0_0_24px_rgba(240,205,124,0.5)]' : 'text-slate-200'}`}>
-            {iWon
-              ? mode === 'practice'
-                ? tr('¡Mazmorra conquistada!', 'Dungeon conquered!')
-                : tr('¡El pozo es tuyo!', 'The pot is yours!')
-              : tr(`Gana ${top.name}`, `${top.name} wins`)}
+            {voided
+              ? result.phase === 'disputed'
+                ? tr('Resultado en disputa', 'Result disputed')
+                : tr('Entradas devueltas', 'Entries refunded')
+              : iWon
+                ? mode === 'practice'
+                  ? tr('¡Mazmorra conquistada!', 'Dungeon conquered!')
+                  : tr('¡El pozo es tuyo!', 'The pot is yours!')
+                : tr(`Gana ${top.name}`, `${top.name} wins`)}
           </h2>
           <p className="mt-1 text-sm text-slate-400">
             {game.bossKilledBy !== null
@@ -227,6 +235,11 @@ export function VictoryModal() {
           {result.phase === 'error' && (
             <button className="btn-cta flex-1" onClick={retrySettlement}>
               {tr('↻ Reintentar liquidación', '↻ Retry settlement')}
+            </button>
+          )}
+          {result.phase === 'disputed' && (
+            <button className="btn-ghost flex-1" onClick={retrySettlement}>
+              {tr('↻ Devolver las entradas', '↻ Refund the entries')}
             </button>
           )}
           {canClaim && (

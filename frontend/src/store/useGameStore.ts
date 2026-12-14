@@ -26,6 +26,7 @@ import { subscribeLang, tr } from '../core/i18n';
 import { AVAILABLE_TOKENS, STAKE_OPTIONS, STELLAR, fromUnits, shortAddr, sym, toUnits, type TokenKey } from '../stellar/config';
 import { errorText, friendlyError, isModalClosed } from '../stellar/errors';
 import type { P2PMessage, P2PRoom } from '../stellar/p2pSync';
+import { closeMatch, scoreboard } from './settlement';
 import type { SessionKey } from '../stellar/session';
 import { MatchStatus } from '../stellar/vaultTypes';
 import type { WalletSigner } from '../stellar/wallet';
@@ -59,7 +60,7 @@ export interface LobbyPlayer {
 export interface ResultState {
   standings: FinalStanding[];
   hashHex: string;
-  phase: 'offline' | 'submitting' | 'waiting' | 'claiming' | 'done' | 'error';
+  phase: 'offline' | 'submitting' | 'waiting' | 'claiming' | 'done' | 'disputed' | 'refunded' | 'error';
   message?: string;
   winner?: string;
   prize?: bigint;
@@ -248,38 +249,50 @@ export const useGameStore = create<GameStore>((set, get) => {
     }
     const matchId = s.matchId;
     set({ result: { standings, hashHex, phase: 'submitting', message: tr('Enviando los resultados (sin abrir tu wallet)…', 'Sending results (no wallet prompt)…') } });
-    const scoreOf = (idx: number) => standings.find((st) => st.idx === idx)!.finalScore;
 
     try {
       const { vault, resultMessage, signWith } = await loadChain();
       const relayer = await relaySigner();
+      const seats = await vault.getPlayers(matchId);
+      // Every player signs the same scoreboard; the vault pays only if they match.
+      const scores = scoreboard(seats, standings);
       // Idempotent: seats that already posted (e.g. before a retry) are skipped.
-      const posted = new Set((await vault.getPlayers(matchId)).filter((p) => p.has_submitted).map((p) => p.address));
+      const posted = new Set(seats.filter((p) => p.has_submitted).map((p) => p.address));
       // Human seat(s) first — on-chain ties go to whoever submits first.
       for (const idx of s.localSeats) {
         const me = s.wallet!;
         if (posted.has(me.address)) continue;
-        const score = scoreOf(idx);
         // Signed by the session key registered with the deposit: no wallet prompt.
         const r = session
-          ? await vault.submitSigned(relayer, matchId, me.address, score, hash, signWith(session, resultMessage(matchId, me.address, score, hash)))
-          : await vault.submitResult(me, matchId, score, hash);
+          ? await vault.submitSigned(relayer, matchId, me.address, scores, hash, signWith(session, resultMessage(matchId, me.address, scores, hash)))
+          : await vault.submitResult(me, matchId, scores, hash);
         addTx(`submit_result (${g.players[idx].name})`, r.hash);
       }
       for (const [k, idx] of s.botSeats.entries()) {
         const bot = s.botSigners[k];
         if (!bot || posted.has(bot.address)) continue;
-        const r = await vault.submitResult(bot, matchId, scoreOf(idx), hash);
+        const r = await vault.submitResult(bot, matchId, scores, hash);
         addTx(`submit_result (${g.players[idx].name})`, r.hash);
       }
       set((st) => ({ result: st.result && { ...st.result, phase: 'waiting', message: tr('Esperando los resultados de todos…', 'Waiting for everyone’s results…') } }));
 
-      let info = await vault.getMatch(matchId);
-      for (let i = 0; i < 90 && info.status === MatchStatus.InProgress; i++) {
-        await new Promise((r) => setTimeout(r, 4000));
-        info = await vault.getMatch(matchId);
+      const { kind, info } = await closeMatch({
+        getMatch: () => vault.getMatch(matchId),
+        forceFinish: async () => addTx('force_finish', (await vault.forceFinish(relayer, matchId)).hash),
+      });
+      if (kind === 'pending') throw new Error(tr('La partida no se cerró on-chain todavía', 'The match has not settled on-chain yet'));
+      if (kind !== 'finished') {
+        const message =
+          kind === 'disputed'
+            ? tr(
+                'Los resultados firmados no coinciden: nadie cobra. Cuando cierre la ventana (30 min por piso) se devuelven las entradas.',
+                'The signed results differ, so nobody is paid. Entries can be refunded once the result window closes (30 min per floor).',
+              )
+            : tr('Las entradas volvieron a cada jugador.', 'Every entry went back to its player.');
+        set((st) => ({ result: st.result && { ...st.result, phase: kind, message } }));
+        get().refreshBalance();
+        return;
       }
-      if (info.status !== MatchStatus.Finished) throw new Error(tr('La partida no se cerró on-chain todavía', 'The match has not settled on-chain yet'));
       const prize = info.entry_fee * BigInt(info.player_count);
       set((st) => ({ result: st.result && { ...st.result, winner: info.winner, prize } }));
 

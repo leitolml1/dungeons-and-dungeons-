@@ -122,11 +122,11 @@ export const vault = {
     }),
 
   /** A result signed by `player`'s session key, relayed (and paid for) by `relayer`. */
-  submitSigned: (relayer: WalletSigner, matchId: bigint, player: string, score: number, actionsHash: Uint8Array, signature: Uint8Array) =>
+  submitSigned: (relayer: WalletSigner, matchId: bigint, player: string, scores: number[], actionsHash: Uint8Array, signature: Uint8Array) =>
     invoke<void>(STELLAR.vault, relayer, 'submit_signed', {
       match_id: matchId,
       player,
-      score,
+      scores,
       actions_hash: Buffer.from(actionsHash),
       signature: Buffer.from(signature),
     }),
@@ -141,13 +141,16 @@ export const vault = {
   startMatch: (s: WalletSigner, matchId: bigint) =>
     invoke<bigint>(STELLAR.vault, s, 'start_match', { caller: s.address, match_id: matchId }),
 
-  submitResult: (s: WalletSigner, matchId: bigint, score: number, actionsHash: Uint8Array) =>
+  submitResult: (s: WalletSigner, matchId: bigint, scores: number[], actionsHash: Uint8Array) =>
     invoke<void>(STELLAR.vault, s, 'submit_result', {
       player: s.address,
       match_id: matchId,
-      score,
+      scores,
       actions_hash: Buffer.from(actionsHash),
     }),
+
+  /** Refunds (or settles) a match stuck past its result window. */
+  forceFinish: (relayer: WalletSigner, matchId: bigint) => invoke<void>(STELLAR.vault, relayer, 'force_finish', { match_id: matchId }),
 
   claimPrize: (s: WalletSigner, matchId: bigint) => invoke<bigint>(STELLAR.vault, s, 'claim_prize', { match_id: matchId }),
 
