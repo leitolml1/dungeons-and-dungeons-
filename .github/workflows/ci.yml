@@ -32,6 +32,20 @@ jobs:
       - name: Production build
         run: npm run build
 
+  e2e:
+    name: End to end · practice match in a browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run test:e2e
+
   contracts:
     name: Contracts · fmt, clippy, tests, wasm
     runs-on: ubuntu-latest

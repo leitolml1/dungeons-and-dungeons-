@@ -11,6 +11,7 @@
     "build": "npm --workspace frontend run build",
     "test": "npm --workspace frontend run test && cargo test",
     "test:contracts": "cargo test",
+    "test:e2e": "npm --workspace frontend run test:e2e",
     "lint": "npm --workspace frontend run lint && node frontend/node_modules/oxlint/bin/oxlint -c frontend/.oxlintrc.json --deny-warnings scripts",
     "typecheck": "npm --workspace frontend run typecheck",
     "check": "npm run lint && npm run typecheck && npm test",

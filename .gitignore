@@ -9,3 +9,5 @@ frontend/dist/
 *.tsbuildinfo
 wasm/engine_probe.wasm
 contracts/engine-probe/test_snapshots/
+test-results/
+playwright-report/

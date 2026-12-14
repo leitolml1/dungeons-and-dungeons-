@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useGameAudio } from './audio/useGameAudio';
 import { FloorTransition } from './components/ui/FloorTransition';
 import { HUD } from './components/ui/HUD';
+import { Tutorial } from './components/ui/Tutorial';
 import { BusyOverlay, LobbyModal } from './components/ui/LobbyModal';
 import { VictoryModal } from './components/ui/VictoryModal';
 import { tr } from './core/i18n';
@@ -49,6 +50,7 @@ export default function App() {
         </Suspense>
       )}
       {screen === 'game' && <HUD />}
+      {screen === 'game' && <Tutorial />}
       {screen === 'game' && <FloorTransition />}
       <LobbyModal />
       <VictoryModal />

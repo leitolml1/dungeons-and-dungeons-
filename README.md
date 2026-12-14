@@ -34,6 +34,7 @@ The submission window opened on **2026-12-14**. This project already existed, so
 * `DungeonReferee` and `DungeonVault` v3: every move travels signed, and a disputed match is replayed on-chain to pay the real winner.
 * Open rooms list (hidden when the host left), invite links, a refund button for abandoned rooms and a hall of fame, all read straight from the contract.
 * A public build at https://stellar-dungeon.vercel.app.
+* A first-match coach in the HUD, and end-to-end tests that play the game in a real browser, including a staked match on Testnet.
 * The Testnet tokens now renew their own lifetime, plus `npm run ttl:testnet` for the deployed contracts.
 
 ---
@@ -298,6 +299,8 @@ Requirements: Node 20+, Rust + `wasm32v1-none` target, `stellar` CLI (v25+).
 npm install
 npm run dev              # frontend on :5173 (uses the deployed Testnet contracts)
 npm test                 # vitest (app + engine) + cargo test (contracts)
+npm run test:e2e         # plays practice matches in a browser (Edge locally, Chromium in CI)
+                         # E2E_CHAIN=1 adds a staked match against the bot on Testnet
 npm run build            # production bundle in frontend/dist (static: host it anywhere)
 npm run build:contracts  # stellar contract build
 npm run deploy:testnet   # deploy vault + tUSDC + tUSDT0, rewrites deployments.testnet.json
