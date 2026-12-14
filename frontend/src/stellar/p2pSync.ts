@@ -88,3 +88,29 @@ export class P2PRoom {
     this.peer.destroy();
   }
 }
+
+export type HostState = 'online' | 'offline' | 'unknown';
+
+/**
+ * Whether the creator of `matchId` still has the room open, asked before anyone
+ * pays to join. The signalling server answers "peer unavailable" within a few
+ * seconds for a room nobody is hosting.
+ */
+export function probeHost(matchId: bigint | string, timeoutMs = 9000): Promise<HostState> {
+  return new Promise((resolve) => {
+    const peer = new Peer();
+    let signalled = false;
+    const finish = (state: HostState) => {
+      clearTimeout(timer);
+      peer.destroy();
+      resolve(state);
+    };
+    // Silence from a reachable server means the host is registered.
+    const timer = setTimeout(() => finish(signalled ? 'online' : 'unknown'), timeoutMs);
+    peer.on('open', () => {
+      signalled = true;
+      peer.connect(roomPeerId(matchId)).on('open', () => finish('online'));
+    });
+    peer.on('error', (e) => finish((e as { type?: string }).type === 'peer-unavailable' ? 'offline' : 'unknown'));
+  });
+}

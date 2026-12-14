@@ -7,6 +7,7 @@
 import '../polyfills';
 
 export { token, vault } from './contractClient';
-export { P2PRoom } from './p2pSync';
+export { recentMatches } from './history';
+export { P2PRoom, probeHost } from './p2pSync';
 export { isSealValid, newSessionKey, resultMessage, sealLog, signWith, startMessage } from './session';
 export { connectBrowserWallet, disconnectBrowserWallet, ensureFunded, keypairSigner, loadBurnerKeypair } from './wallet';

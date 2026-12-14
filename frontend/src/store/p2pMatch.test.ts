@@ -130,6 +130,7 @@ vi.mock('../stellar/chain', async () => {
     ...session,
     vault,
     P2PRoom: Room,
+    probeHost: () => Promise.resolve('online'),
     token: { balance: () => Promise.resolve(10n ** 12n) },
     ensureFunded: () => Promise.resolve(),
     // only used when a balance is short, which never happens here

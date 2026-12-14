@@ -135,6 +135,8 @@ interface GameStore {
   dispatch: (action: Action, fromNetwork?: boolean) => void;
   verifyReplay: () => Promise<void>;
   claimPrize: () => Promise<void>;
+  /** The creator takes back the deposits of a room that never started. */
+  cancelRoom: (matchId: bigint) => Promise<void>;
   retrySettlement: () => Promise<void>;
   backToMenu: () => void;
 }
@@ -666,12 +668,16 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!pv) return;
       set({ mode: 'p2p', error: null, txs: [], busy: tr('Comprobando la sala…', 'Checking the room…') });
       try {
-        const { vault, newSessionKey, P2PRoom } = await loadChain();
+        const { vault, newSessionKey, P2PRoom, probeHost } = await loadChain();
         // Re-read: the stake shown to the player must be the one on-chain right now.
         const info = await vault.getMatch(pv.matchId);
         if (info.status !== MatchStatus.Waiting) throw new Error(tr('Esa sala ya empezó o terminó', 'That room already started or finished'));
         if (info.entry_fee !== pv.fee || info.token !== pv.token || (info.floors ?? 1) !== pv.floors)
           throw new Error(tr('La sala cambió; vuelve a buscarla', 'The room changed; look it up again'));
+        // A deposit into an abandoned room would sit locked until the result window closes.
+        set({ busy: tr('Comprobando que el anfitrión siga conectado…', 'Checking that the host is still there…') });
+        if ((await probeHost(pv.matchId)) === 'offline')
+          throw new Error(tr('El anfitrión ya no está conectado: no se descontó nada', 'The host is gone: nothing was charged'));
         const matchId = pv.matchId;
         set({ matchId, tokenKey: pv.tokenKey, entryFee: fromUnits(pv.fee), floors: pv.floors });
         await ensureStake(s.wallet, info.token, info.entry_fee, tr('Tú', 'You'));
@@ -767,6 +773,22 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
 
     retrySettlement: () => finishMatch(),
+
+    cancelRoom: async (matchId) => {
+      const s = get();
+      if (!s.wallet) return set({ error: tr('Conecta una wallet primero', 'Connect a wallet first') });
+      set({ error: null, busy: tr('Cancelando la sala y devolviendo las entradas…', 'Cancelling the room and refunding the entries…') });
+      try {
+        const { vault } = await loadChain();
+        const r = await vault.cancelMatch(s.wallet, matchId);
+        addTx(`cancel_match #${matchId}`, r.hash);
+        set({ busy: null });
+        if (get().matchId === matchId) get().backToMenu();
+        await get().refreshBalance();
+      } catch (e) {
+        fail(e);
+      }
+    },
 
     backToMenu: () => {
       if (turnTimer) clearTimeout(turnTimer);

@@ -20,6 +20,8 @@ import {
 } from '../../stellar/config';
 import { tr } from '../../core/i18n';
 import type { PlayerEntry } from '../../stellar/vaultTypes';
+import { HallOfFame } from './HallOfFame';
+import { OpenRooms } from './OpenRooms';
 import { useGameStore, type Mode } from '../../store/useGameStore';
 import { ClassCrest, CoinStack, MenuBackdrop, ModeIcon, Sigil } from './art';
 import { ClassSelector } from './ClassSelector';
@@ -573,9 +575,11 @@ function MainMenu() {
               <StakeConfig />
             </Step>
 
-            {s.error && <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">⚠ {s.error}</div>}
+            {s.mode === 'p2p' && <OpenRooms />}
 
             <div className="sticky bottom-3 z-10 -mx-1 mt-auto rounded-2xl bg-obsidian-900/85 p-1 backdrop-blur-md">
+              {/* Inside the sticky bar, or it would hide behind it. */}
+              {s.error && <div className="mb-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">⚠ {s.error}</div>}
               <div className="mb-2 flex items-center justify-center gap-2 text-[11px] text-slate-400">
                 <ClassCrest id={s.classId} size={16} />
                 <span>
@@ -593,6 +597,8 @@ function MainMenu() {
             </div>
           </section>
         </div>
+
+        <HallOfFame />
 
         <footer className="mt-8 text-center text-[11px] text-slate-500">
           {tr('Contrato', 'Contract')} DungeonVault{' '}
@@ -612,9 +618,9 @@ function MainMenu() {
 
 function P2PLobby() {
   useLang();
-  const { matchId, lobby, room, wallet, startP2PMatch, backToMenu, busy, error, tokenKey, entryFee, floors, maxPlayers } = useGameStore();
+  const { matchId, lobby, room, wallet, startP2PMatch, cancelRoom, backToMenu, busy, error, tokenKey, entryFee, floors, maxPlayers } = useGameStore();
   const [chain, setChain] = useState<PlayerEntry[]>([]);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
   useEffect(() => {
     if (matchId === null) return;
     let alive = true;
@@ -638,10 +644,12 @@ function P2PLobby() {
   const isHost = !!room?.isHost;
   const rows = chain.map((p) => ({ ...p, name: lobby.find((l) => l.address === p.address)?.name ?? shortAddr(p.address) }));
   const empty = isHost ? Math.max(0, maxPlayers - rows.length) : 0;
-  const copy = () => {
-    navigator.clipboard?.writeText(matchId?.toString() ?? '').then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+  const copy = (what: 'code' | 'link') => {
+    const code = matchId?.toString() ?? '';
+    const text = what === 'code' ? code : `${location.origin}${location.pathname}?room=${code}`;
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopied(what);
+      setTimeout(() => setCopied(null), 1500);
     });
   };
   return (
@@ -650,10 +658,15 @@ function P2PLobby() {
       <div className="panel panel-ornate pop-in relative w-[min(600px,95vw)] space-y-5 p-6">
         <div className="text-center">
           <div className="label">{tr('Código de sala', 'Room code')}</div>
-          <button onClick={copy} className="group relative inline-block" title={tr('Copiar código', 'Copy code')}>
+          <button onClick={() => copy('code')} className="group relative inline-block" title={tr('Copiar código', 'Copy code')}>
             <div className="font-deco text-7xl leading-none font-black text-gold">#{matchId?.toString()}</div>
-            <div className="mt-1 text-[10px] text-slate-500 group-hover:text-gold-200">{copied ? tr('✔ copiado', '✔ copied') : tr('clic para copiar', 'click to copy')}</div>
+            <div className="mt-1 text-[10px] text-slate-500 group-hover:text-gold-200">{copied === 'code' ? tr('✔ copiado', '✔ copied') : tr('clic para copiar', 'click to copy')}</div>
           </button>
+          <div className="mt-2">
+            <button className="btn-ghost !py-1 text-xs" onClick={() => copy('link')}>
+              {copied === 'link' ? tr('✔ link copiado', '✔ link copied') : tr('🔗 Copiar link de invitación', '🔗 Copy invite link')}
+            </button>
+          </div>
           <div className="mt-3 flex flex-wrap justify-center gap-2 text-[11px]">
             <span className="rounded-full border border-gold-500/40 bg-gold-500/10 px-2.5 py-0.5 text-gold-200">
               {entryFee} {sym(tokenKey)} {tr('por héroe', 'per hero')}
@@ -711,6 +724,11 @@ function P2PLobby() {
             <div className="flex-1 self-center text-center text-sm text-slate-300">{tr('Esperando a que se llene la sala o el anfitrión inicie…', 'Waiting for the room to fill or the host to start…')}</div>
           )}
         </div>
+        {isHost && matchId !== null && (
+          <button className="w-full text-center text-[11px] text-slate-500 hover:text-rose-200" disabled={!!busy} onClick={() => cancelRoom(matchId)}>
+            {tr('Cancelar la sala y recuperar las entradas', 'Cancel the room and refund the entries')}
+          </button>
+        )}
       </div>
     </div>
   );

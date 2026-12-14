@@ -112,3 +112,9 @@ export function fromUnits(units: bigint, digits = 2): string {
 }
 
 export const shortAddr = (a: string) => (a.length > 12 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
+
+/** Symbol of a token contract on the active network (its short address if unknown). */
+export const tokenLabel = (address: string) => {
+  const key = (Object.keys(STELLAR.tokens) as TokenKey[]).find((k) => STELLAR.tokens[k] === address);
+  return key ? sym(key) : shortAddr(address);
+};

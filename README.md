@@ -2,6 +2,10 @@
 
 > **Stellar Hacks: Full Orbit 2026** · 3D tactical dungeon crawler · 2–4 players · USDC / USDT0 stakes on Stellar · no game server.
 
+## ▶ Play it now: **https://stellar-dungeon.vercel.app**
+
+Testnet, desktop browser, nothing to install: **⚡ Wallet rápida** creates and funds a throw-away account.
+
 Every match is a **descent through 1–5 dungeon floors**. Each floor is a procedurally generated, roguelike-style level of rooms and doors, with a new layout for every on-chain seed.
 The maps come from a **seed fixed on-chain by the Soroban contract** when the match starts,
 so every client builds the exact same dungeon. Heroes fight their way down:
@@ -28,6 +32,8 @@ The submission window opened on **2026-12-14**. This project already existed, so
 * A probe contract measuring what the engine costs on-chain (`contracts/engine-probe`).
 * `DungeonVault` v2: a result only pays when every player signed the same scoreboard. Different claims mark the match `Disputed`.
 * `DungeonReferee` and `DungeonVault` v3: every move travels signed, and a disputed match is replayed on-chain to pay the real winner.
+* Open rooms list (hidden when the host left), invite links, a refund button for abandoned rooms and a hall of fame, all read straight from the contract.
+* A public build at https://stellar-dungeon.vercel.app.
 * The Testnet tokens now renew their own lifetime, plus `npm run ttl:testnet` for the deployed contracts.
 
 ---
@@ -38,6 +44,8 @@ The submission window opened on **2026-12-14**. This project already existed, so
 npm install
 npm run dev          # → http://localhost:5173
 ```
+
+(Or skip both and use the [live site](https://stellar-dungeon.vercel.app).)
 
 1. Pick **🤖 vs AI Bot** → **⚡ Wallet rápida de Testnet** (a burner Testnet account funded by Friendbot — no extension needed)
    or **🔐 Conectar wallet** (Varial/Freighter, xBull, Albedo… via Stellar Wallets Kit; MetaMask's Stellar connector is Mainnet-only).
@@ -290,7 +298,7 @@ Requirements: Node 20+, Rust + `wasm32v1-none` target, `stellar` CLI (v25+).
 npm install
 npm run dev              # frontend on :5173 (uses the deployed Testnet contracts)
 npm test                 # vitest (app + engine) + cargo test (contracts)
-npm run build            # production bundle in frontend/dist
+npm run build            # production bundle in frontend/dist (static: host it anywhere)
 npm run build:contracts  # stellar contract build
 npm run deploy:testnet   # deploy vault + tUSDC + tUSDT0, rewrites deployments.testnet.json
 VAULT_ONLY=1 npm run deploy:testnet   # redeploy only the vault, keep the faucet tokens

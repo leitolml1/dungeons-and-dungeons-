@@ -44,6 +44,12 @@ export interface Seal {
   signature: Uint8Array;
 }
 
+/** A match with its seats, as the lobby lists it. */
+export interface MatchRecord {
+  info: MatchInfo;
+  players: PlayerEntry[];
+}
+
 export interface TxResult<T> {
   value: T;
   hash: string;

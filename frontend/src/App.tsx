@@ -23,6 +23,14 @@ function SceneLoading() {
 export default function App() {
   const screen = useGameStore((s) => s.screen);
   useGameAudio();
+  // An invite link (`?room=7`) opens straight on that room's stake and seats.
+  useEffect(() => {
+    const room = new URLSearchParams(window.location.search).get('room');
+    if (!room || !/^\d+$/.test(room)) return;
+    const { set, previewMatch } = useGameStore.getState();
+    set({ mode: 'p2p' });
+    void previewMatch(room);
+  }, []);
   // Fetch the 3D and blockchain chunks while the player is still picking a hero,
   // so the match (and the first wallet click) open at once.
   useEffect(() => {
