@@ -23,7 +23,8 @@ The submission window opened on **2026-12-14**. This project already existed, so
 
 **During** (`git log 8c229b5..` lists every change):
 
-* The floor generator ported to an integer-only Rust crate (`contracts/dungeon-engine`), the first half of an on-chain referee. Fixtures written by the TypeScript engine keep the two identical.
+* The whole deterministic engine (floors, rules, monsters and the action log) ported to an integer-only Rust crate (`contracts/dungeon-engine`), for an on-chain referee. Fixtures written by the TypeScript engine keep the two identical, action by action.
+* The action log is now binary and `actions_hash` commits to it, so a contract can parse and replay it. The combat maths moved to whole numbers.
 * A probe contract measuring what the engine costs on-chain (`contracts/engine-probe`).
 * `DungeonVault` v2: a result only pays when every player signed the same scoreboard. Different claims mark the match `Disputed` and every entry is refundable.
 * The Testnet tokens now renew their own lifetime, plus `npm run ttl:testnet` for the deployed contracts.
@@ -145,7 +146,7 @@ flowchart LR
 | --- | --- | --- |
 | Smart contract | `contracts/dungeon-vault` | Escrow, seed, depth, signed results, disputes, payout. 28 tests. |
 | Test token | `contracts/test-token` | Minimal SEP-41 token with a public faucet. 3 tests. |
-| Rust engine | `contracts/dungeon-engine` | Integer-only port of the floor generator, checked against the TypeScript one. |
+| Rust engine | `contracts/dungeon-engine` | Integer-only port of the whole engine, replayed against the TypeScript one. Not yet wired into the vault. |
 | Deterministic engine | `frontend/src/core` | **No React / Three imports.** Same seed + same actions ⇒ same match, bit-for-bit. |
 | 3D scene | `frontend/src/components/3d` | Procedural low-poly heroes, 6 monster and 5 boss models, 5 floor themes, optional `.glb` override, bloom, animation queues. Loaded as its own chunk (see *Performance*). |
 | UI | `frontend/src/components/ui` | Lobby, class selector, HUD, combat log, victory & settlement. |
@@ -322,7 +323,7 @@ Still open:
 * A loser can sign a different scoreboard on purpose. That gets the match disputed and their entry refunded instead of lost.
 * If a rival never posts, a single result of two settles after the window.
 
-The on-chain referee closes both: the contract replays the signed action log and pays the real winner. The Rust engine in `contracts/dungeon-engine` is its first half. Later: ranked matchmaking and tournaments with sponsored pools.
+The on-chain referee will close both: the contract replays the signed action log and pays the real winner. The engine it needs is ported (`contracts/dungeon-engine`), and replaying the longest recorded match, 861 actions on 5 floors, costs 54% of one transaction. Wiring it into the vault is the next step. Later: ranked matchmaking and tournaments with sponsored pools.
 
 ## License
 

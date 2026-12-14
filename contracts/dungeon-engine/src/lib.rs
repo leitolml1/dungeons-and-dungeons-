@@ -6,18 +6,27 @@
 //! TypeScript engine is checked against fixtures generated from it
 //! (`scripts/gen-engine-fixtures.ts`).
 //!
-//! Ported so far: the PRNG, monster stats and floor generation.
+//! Everything that decides who wins is ported: floor generation, the rules,
+//! the monsters and the binary action log ([`replay`]).
 #![no_std]
 
+mod actions;
+mod board;
+mod enemy;
 mod floor;
+mod game;
 mod layout;
 mod list;
+mod log;
 mod rng;
+mod rules;
 mod stats;
 
 pub use floor::{generate_floor, Chest, Enemy, Floor, Loot, Room, RoomKind, Tile};
+pub use game::{Action, ChestState, Class, Foe, Game, Hero, Illegal, LootState, Tag, MAX_PLAYERS};
 pub use layout::{Pos, BOARD_SIZE, TILES};
 pub use list::List;
+pub use log::{read_entry, replay, Entry, HEADER_BYTES};
 pub use rng::{fold_seed, Rng};
 pub use stats::{enemy_stats, EnemyKind, EnemyRole, Item, Relic, Stats, Theme};
 

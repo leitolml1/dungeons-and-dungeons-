@@ -65,7 +65,7 @@ function enemyAttack(s: GameState, e: EnemyState, p: PlayerState, mult: number, 
   damagePlayer(s, p, amount, crit, e.id, events);
   // Thorns bite back at anyone who strikes in melee.
   if (hasRelic(p, 'thorns') && e.alive && distToEnemy(p.pos, e) <= 1) {
-    damageEnemy(s, p, e, Math.max(1, Math.round(amount * 0.3)), false, events, false);
+    damageEnemy(s, p, e, Math.max(1, Math.round((amount * 3) / 10)), false, events, false);
   }
 }
 

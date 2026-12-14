@@ -5,14 +5,34 @@
 //!   cargo test -p engine-probe -- --ignored --nocapture
 #![no_std]
 
-use dungeon_engine::{generate_floor, Pos, Tile, BOARD_SIZE, TILES};
-use soroban_sdk::{contract, contractimpl, Env};
+use dungeon_engine::{generate_floor, Pos, Tile, BOARD_SIZE, MAX_PLAYERS, TILES};
+use soroban_sdk::{contract, contractimpl, Bytes, Env, Vec};
 
 #[contract]
 pub struct EngineProbe;
 
+/// Longest action log the probe accepts.
+const MAX_LOG: usize = 8192;
+
 #[contractimpl]
 impl EngineProbe {
+    /// Re-runs a whole match from its binary log, as the referee would, and
+    /// returns the final scores by seat.
+    pub fn replay(env: Env, seed: u64, floors: u32, classes: Vec<u32>, log: Bytes) -> Vec<u32> {
+        let len = log.len() as usize;
+        let mut data = [0u8; MAX_LOG];
+        log.copy_into_slice(&mut data[..len]);
+        let mut ids = [0u32; MAX_PLAYERS];
+        for (slot, id) in ids.iter_mut().zip(classes.iter()) {
+            *slot = id;
+        }
+        let seats = &ids[..classes.len() as usize];
+        match dungeon_engine::replay(seed, floors, seats, &data[..len]) {
+            Ok(game) => Vec::from_slice(&env, &game.scores()),
+            Err(_) => Vec::new(&env),
+        }
+    }
+
     /// Builds every floor of a raid; returns the number of monsters.
     pub fn floors(_env: Env, seed: u64, floors: u32) -> u32 {
         (0..floors)
@@ -81,6 +101,45 @@ mod test {
     /// Current Stellar per-transaction limit (Testnet and Mainnet settings).
     const TX_LIMIT: i64 = 400_000_000;
     const SEEDS: u64 = 40;
+
+    /// Cost of replaying each recorded match of the parity fixtures.
+    #[test]
+    #[ignore = "needs wasm/engine_probe.wasm, see the crate docs"]
+    fn measure_replays() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../wasm/engine_probe.wasm");
+        let wasm = std::fs::read(path).expect("build the probe wasm first");
+        let env = Env::default();
+        let client = EngineProbeClient::new(&env, &env.register(wasm.as_slice(), ()));
+        let fixtures = include_str!("../../dungeon-engine/tests/fixtures/matches.txt");
+        let rows: std::vec::Vec<&str> = fixtures.lines().collect();
+        for block in rows.chunks(3) {
+            let head: std::vec::Vec<&str> = block[0].split(' ').collect();
+            let (seed, floors) = (head[1].parse().unwrap(), head[2].parse().unwrap());
+            let mut classes = Vec::new(&env);
+            for c in head[3].split(',') {
+                classes.push_back(c.parse().unwrap());
+            }
+            let mut log = Bytes::new(&env);
+            for i in (0..head[4].len()).step_by(2) {
+                log.push_back(u8::from_str_radix(&head[4][i..i + 2], 16).unwrap());
+            }
+
+            env.cost_estimate().budget().reset_unlimited();
+            let scores = client.replay(&seed, &floors, &classes, &log);
+            let used = env.cost_estimate().resources();
+
+            assert!(!scores.is_empty(), "the replay must accept a real log");
+            println!(
+                "{} players, {floors} floors, {} actions: {} instructions ({:.0}% of the limit), {} bytes of log, memory {}",
+                classes.len(),
+                block[1].split(' ').count() - 1,
+                used.instructions,
+                used.instructions as f64 * 100.0 / TX_LIMIT as f64,
+                log.len(),
+                used.mem_bytes
+            );
+        }
+    }
 
     #[test]
     #[ignore = "needs wasm/engine_probe.wasm, see the crate docs"]

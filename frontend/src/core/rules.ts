@@ -54,11 +54,22 @@ export function roll(s: GameState): number {
   return v;
 }
 
+/*
+ * The vault's referee replays matches with an integer-only port of this engine,
+ * so every rounding below divides whole numbers once, at the end: decimal
+ * factors would round differently on the two sides.
+ */
+
+/** Damage spread of one blow, in thousandths: 900..1100. */
+export const variance = (s: GameState) => 900 + Math.floor(roll(s) * 201);
+
 export function computeDamage(s: GameState, atk: number, def: number, mult: number, ignoreDef: boolean, crit: number = SCORE.critChance) {
-  const mitigation = ignoreDef ? 1 : 1 - def / (def + 20);
-  const variance = 0.9 + roll(s) * 0.2;
+  // Mitigation is 1 - def / (def + 20), written as the fraction 20 / (def + 20).
+  const [through, of] = ignoreDef ? [1, 1] : [20, def + 20];
+  const spread = variance(s);
   const isCrit = roll(s) < crit;
-  const amount = Math.max(1, Math.round(atk * mult * mitigation * variance * (isCrit ? 1.5 : 1)));
+  const whole = atk * Math.round(mult * 100) * through * spread * (isCrit ? 3 : 2);
+  const amount = Math.max(1, Math.round(whole / (100 * of * 1000 * 2)));
   return { amount, crit: isCrit };
 }
 
@@ -70,8 +81,9 @@ function award(
   reason: string,
   events: GameEvent[],
 ) {
-  const mult = passiveMultiplier(p.classId, source) * (p.fortuneActive ? 2 : 1) * (hasRelic(p, 'crown') ? 1.15 : 1);
-  const amount = Math.round(base * mult);
+  const passive = Math.round(passiveMultiplier(p.classId, source) * 100);
+  const crown = hasRelic(p, 'crown') ? 115 : 100;
+  const amount = Math.round((base * passive * (p.fortuneActive ? 2 : 1) * crown) / 10_000);
   p.score += amount;
   events.push({ kind: 'points', player: p.idx, amount, reason, pos: { ...p.pos } });
   void s;

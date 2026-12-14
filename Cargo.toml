@@ -18,3 +18,8 @@ lto = true
 [profile.release-with-logs]
 inherits = "release"
 debug-assertions = true
+
+# The referee replays whole matches inside one transaction, so for the engine
+# speed matters more than wasm size (it more than halves the instructions).
+[profile.release.package.dungeon-engine]
+opt-level = 3

@@ -16,6 +16,7 @@
  */
 import { ABILITY_AP_COST, BARD_SURVIVAL_BONUS, CLASSES } from './classes';
 import { getFloor, idx } from './dungeonGen';
+import { encodeLog } from './log';
 import { foldSeed, type SeedLike } from './prng';
 import {
   type Action,
@@ -56,8 +57,8 @@ import {
   hitEnemy,
   lootChest,
   nearestFreeTile,
-  roll,
   stepOnTile,
+  variance,
 } from './rules';
 import { enemyPhase } from './enemyAI';
 
@@ -282,7 +283,7 @@ export function applyAction(input: GameState, action: Action, opts: ApplyOptions
           const base = bombDamage(s.floor);
           for (const e of s.enemies.filter((en) => en.alive && inReach(s, p.pos, enemyTiles(en), 2))) {
             if (!e.alive) continue;
-            damageEnemy(s, p, e, Math.round(base * (0.9 + roll(s) * 0.2)), false, events, false);
+            damageEnemy(s, p, e, Math.round((base * variance(s)) / 1000), false, events, false);
           }
           break;
         }
@@ -348,7 +349,8 @@ export function applyAction(input: GameState, action: Action, opts: ApplyOptions
 export function finalStandings(s: GameState): FinalStanding[] {
   return s.players
     .map((p) => {
-      const bonus = p.classId === 3 && p.deaths === 0 ? Math.round(Math.max(0, p.score) * BARD_SURVIVAL_BONUS) : 0;
+      const survivor = p.classId === 3 && p.deaths === 0;
+      const bonus = survivor ? Math.round((Math.max(0, p.score) * Math.round(BARD_SURVIVAL_BONUS * 100)) / 100) : 0;
       return {
         idx: p.idx,
         id: p.id,
@@ -377,36 +379,13 @@ export function replay(seed: SeedLike, setups: PlayerSetup[], log: LoggedAction[
   return s;
 }
 
-/** Canonical encoding of the action log (stable key order). */
-export function encodeLog(seed: SeedLike, log: LoggedAction[], floors = 1): string {
-  const enc = (a: LoggedAction['a']) => {
-    switch (a.type) {
-      case 'move':
-        return `m${a.to.x},${a.to.y}`;
-      case 'attack':
-        return `a${a.target}`;
-      case 'open':
-        return `o${a.chest}`;
-      case 'use':
-        return `u${a.slot}`;
-      case 'ability':
-        return `x${a.target ?? ''}${a.to ? `@${a.to.x},${a.to.y}` : ''}`;
-      case 'end':
-        return 'e';
-    }
-  };
-  return `${String(seed)}|f${floors}|${log.map((l) => `${l.p}:${enc(l.a)}`).join(';')}`;
-}
-
 /** SHA-256 of the canonical action log → the `actions_hash` posted on-chain. */
 export async function hashActions(seed: SeedLike, log: LoggedAction[], floors = 1): Promise<Uint8Array> {
-  const data = new TextEncoder().encode(encodeLog(seed, log, floors));
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(encodeLog(seed, log, floors)));
   return new Uint8Array(digest);
 }
 
 export const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-
 
 // Public API (kept here so callers import the engine from one place).
 export {

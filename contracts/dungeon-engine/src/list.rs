@@ -27,14 +27,16 @@ impl<T: Copy + Default, const N: usize> List<T, N> {
         self.len += 1;
     }
 
+    /// Removes the element at `index`, keeping the order of the rest.
+    pub fn remove(&mut self, index: usize) {
+        self.items.copy_within(index + 1..self.len, index);
+        self.len -= 1;
+    }
+
     /// Removes and returns the first element.
     pub fn shift(&mut self) -> Option<T> {
-        if self.len == 0 {
-            return None;
-        }
-        let first = self.items[0];
-        self.items.copy_within(1..self.len, 0);
-        self.len -= 1;
+        let first = *self.first()?;
+        self.remove(0);
         Some(first)
     }
 }
