@@ -13,7 +13,19 @@ Slaying a guardian opens the stairs, and the **Lich King** waits on the last flo
 The match ends when the Lich falls or the round limit runs out. Each player then posts their score plus the **SHA-256 hash of the full action log**,
 and the `DungeonVault` contract sends **100 % of the pool** to the winner.
 
-*(The in-game UI is in Spanish.)*
+*(The in-game UI is available in Spanish and English.)*
+
+## 🗓 Before / during Full Orbit
+
+The submission window opened on **2026-12-14**. This project already existed, so only the work after the baseline commit counts as hackathon work.
+
+**Before** (commit `8c229b5`, *pre-hackathon baseline*): the playable 3D game with bots and P2P, the first `DungeonVault` contract with one-signature entry and automatic payout, the Spanish/English interface, sound, unit tests and CI.
+
+**During** (`git log 8c229b5..` lists every change):
+
+* The floor generator ported to an integer-only Rust crate (`contracts/dungeon-engine`), the first half of an on-chain referee. Fixtures written by the TypeScript engine keep the two identical.
+* A probe contract measuring what the engine costs on-chain (`contracts/engine-probe`).
+* The Testnet tokens now renew their own lifetime, plus `npm run ttl:testnet` for the deployed contracts.
 
 ---
 
