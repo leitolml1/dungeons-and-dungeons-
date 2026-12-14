@@ -1,0 +1,50 @@
+import { lazy, Suspense, useEffect } from 'react';
+import { useGameAudio } from './audio/useGameAudio';
+import { FloorTransition } from './components/ui/FloorTransition';
+import { HUD } from './components/ui/HUD';
+import { BusyOverlay, LobbyModal } from './components/ui/LobbyModal';
+import { VictoryModal } from './components/ui/VictoryModal';
+import { tr } from './core/i18n';
+import { useGameStore } from './store/useGameStore';
+
+const loadScene = () => import('./components/3d/GameScene');
+/** Stellar SDK + PeerJS: kept out of the first download, warmed up once the menu is idle. */
+const loadChain = () => import('./stellar/chain');
+const GameScene = lazy(loadScene);
+
+function SceneLoading() {
+  return (
+    <div className="fixed inset-0 flex items-center justify-center bg-[#020306]">
+      <p className="animate-pulse font-display text-sm tracking-[0.3em] text-slate-400 uppercase">{tr('Cargando mazmorra…', 'Loading dungeon…')}</p>
+    </div>
+  );
+}
+
+export default function App() {
+  const screen = useGameStore((s) => s.screen);
+  useGameAudio();
+  // Fetch the 3D and blockchain chunks while the player is still picking a hero,
+  // so the match (and the first wallet click) open at once.
+  useEffect(() => {
+    const scene = window.setTimeout(() => void loadScene(), 1200);
+    const chain = window.setTimeout(() => void loadChain(), 2500);
+    return () => {
+      window.clearTimeout(scene);
+      window.clearTimeout(chain);
+    };
+  }, []);
+  return (
+    <>
+      {screen === 'game' && (
+        <Suspense fallback={<SceneLoading />}>
+          <GameScene />
+        </Suspense>
+      )}
+      {screen === 'game' && <HUD />}
+      {screen === 'game' && <FloorTransition />}
+      <LobbyModal />
+      <VictoryModal />
+      <BusyOverlay />
+    </>
+  );
+}

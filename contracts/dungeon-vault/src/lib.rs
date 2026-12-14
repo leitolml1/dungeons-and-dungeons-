@@ -1,0 +1,724 @@
+//! # DungeonVault
+//!
+//! Escrow + match registry for **Stellar Dungeon: Winner Takes All**.
+//!
+//! One-signature lifecycle (what the game uses):
+//! 1. `open_match` – the creator picks a SEP-41 token (USDC / USDT0), entry fee,
+//!    seats and raid depth (1-5 floors), and takes the first seat paying the
+//!    entry fee: room + deposit in ONE transaction.
+//! 2. `join_with_session` – each player locks `entry_fee` and picks a class
+//!    (their only signature). The last seat starts the match: a deterministic
+//!    `seed` is derived from the ledger and every client generates the exact
+//!    same multi-floor dungeon from it.
+//! 3. `submit_signed` – each player posts `score` + `actions_hash` (SHA-256 of
+//!    the action log, so any match can be replayed and audited) signed by the
+//!    throw-away ed25519 *session key* they registered when paying. Anyone may
+//!    relay it, so no wallet pops up mid-game.
+//! 4. When the last result lands, 100 % of the pool is paid to the winner in that same
+//!    call: there is nothing left to claim.
+//!
+//! Wallet-signed equivalents remain (`create_match` + `join_match`, `start_match`,
+//! `submit_result`, `claim_prize`), plus `start_signed` to start a room early.
+//! Safety valves: `cancel_match` (refund while waiting) and `force_finish`
+//! (settle a stalled match after `RESULT_WINDOW_LEDGERS` per dungeon floor).
+#![no_std]
+
+use soroban_sdk::{
+    contract, contracterror, contractevent, contractimpl, contracttype, symbol_short, token,
+    xdr::ToXdr, Address, Bytes, BytesN, Env, Vec,
+};
+
+/// ~30 minutes at 5s/ledger per dungeon floor. After this window a stalled
+/// match can be force-settled.
+pub const RESULT_WINDOW_LEDGERS: u32 = 360;
+pub const MIN_FLOORS: u32 = 1;
+pub const MAX_FLOORS: u32 = 5;
+pub const MIN_PLAYERS: u32 = 2;
+pub const MAX_PLAYERS: u32 = 4;
+pub const MAX_CLASS_ID: u32 = 3;
+
+const DAY_IN_LEDGERS: u32 = 17_280;
+const TTL_THRESHOLD: u32 = 7 * DAY_IN_LEDGERS;
+const TTL_EXTEND_TO: u32 = 30 * DAY_IN_LEDGERS;
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+#[contracttype]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum MatchStatus {
+    Waiting = 0,
+    InProgress = 1,
+    Finished = 2,
+    Cancelled = 3,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerEntry {
+    pub address: Address,
+    pub class_id: u32,
+    pub score: u32,
+    pub actions_hash: BytesN<32>,
+    pub has_submitted: bool,
+    /// 1-based submission order (0 = not submitted). Used as the tie-breaker:
+    /// on equal scores, whoever reached/posted the score first wins.
+    pub submit_rank: u32,
+    /// ed25519 public key allowed to sign this player's result (all zeros: none).
+    pub session: BytesN<32>,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchInfo {
+    pub id: u64,
+    pub creator: Address,
+    /// SAC / SEP-41 contract address of USDC or USDT0.
+    pub token: Address,
+    pub entry_fee: i128,
+    pub max_players: u32,
+    /// Dungeon depth (1-5 floors). Part of the deterministic replay input.
+    pub floors: u32,
+    pub player_count: u32,
+    pub status: MatchStatus,
+    pub seed: u64,
+    pub started_ledger: u32,
+    pub winner: Option<Address>,
+    pub prize_claimed: bool,
+}
+
+#[contracttype]
+#[derive(Clone)]
+enum DataKey {
+    NextId,
+    Match(u64),
+    Players(u64),
+}
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Error {
+    MatchNotFound = 1,
+    InvalidPlayerCount = 2,
+    InvalidEntryFee = 3,
+    InvalidClass = 4,
+    NotWaiting = 5,
+    MatchFull = 6,
+    AlreadyJoined = 7,
+    NotEnoughPlayers = 8,
+    NotInProgress = 9,
+    NotAPlayer = 10,
+    AlreadySubmitted = 11,
+    NotFinished = 12,
+    AlreadyClaimed = 13,
+    Unauthorized = 14,
+    WindowStillOpen = 15,
+    NoWinner = 16,
+    InvalidFloors = 17,
+    /// The player joined without a session key, so only a wallet-signed call works.
+    NoSessionKey = 18,
+}
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchCreated {
+    #[topic]
+    pub match_id: u64,
+    pub creator: Address,
+    pub token: Address,
+    pub entry_fee: i128,
+    pub max_players: u32,
+    pub floors: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerJoined {
+    #[topic]
+    pub match_id: u64,
+    pub player: Address,
+    pub class_id: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchStarted {
+    #[topic]
+    pub match_id: u64,
+    pub seed: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResultSubmitted {
+    #[topic]
+    pub match_id: u64,
+    pub player: Address,
+    pub score: u32,
+    pub actions_hash: BytesN<32>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchFinished {
+    #[topic]
+    pub match_id: u64,
+    pub winner: Option<Address>,
+    pub pool: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrizeClaimed {
+    #[topic]
+    pub match_id: u64,
+    pub winner: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchCancelled {
+    #[topic]
+    pub match_id: u64,
+    pub refunded: i128,
+}
+
+// ---------------------------------------------------------------------------
+// Contract
+// ---------------------------------------------------------------------------
+
+#[contract]
+pub struct DungeonVault;
+
+#[contractimpl]
+impl DungeonVault {
+    /// Opens a new room for a `floors`-deep raid. Returns the `match_id`.
+    pub fn create_match(
+        env: Env,
+        creator: Address,
+        token: Address,
+        entry_fee: i128,
+        max_players: u32,
+        floors: u32,
+    ) -> Result<u64, Error> {
+        creator.require_auth();
+        new_match(&env, creator, token, entry_fee, max_players, floors)
+    }
+
+    /// Opens a room AND seats the creator (paying the entry fee) in one
+    /// transaction, registering their session key. Returns the `match_id`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_match(
+        env: Env,
+        creator: Address,
+        token: Address,
+        entry_fee: i128,
+        max_players: u32,
+        floors: u32,
+        class_id: u32,
+        session: BytesN<32>,
+    ) -> Result<u64, Error> {
+        creator.require_auth();
+        if class_id > MAX_CLASS_ID {
+            return Err(Error::InvalidClass);
+        }
+        let id = new_match(&env, creator.clone(), token, entry_fee, max_players, floors)?;
+        seat(&env, creator, id, class_id, session, true)?;
+        Ok(id)
+    }
+
+    /// Locks `entry_fee` from `player` into the vault and takes a seat.
+    pub fn join_match(
+        env: Env,
+        player: Address,
+        match_id: u64,
+        class_id: u32,
+    ) -> Result<(), Error> {
+        player.require_auth();
+        seat(
+            &env,
+            player,
+            match_id,
+            class_id,
+            BytesN::from_array(&env, &[0u8; 32]),
+            false,
+        )?;
+        Ok(())
+    }
+
+    /// Like `join_match`, also registering the player's session key. When this
+    /// fills the last seat the match starts right away; returns the seed (0 while
+    /// the room is still waiting for players).
+    pub fn join_with_session(
+        env: Env,
+        player: Address,
+        match_id: u64,
+        class_id: u32,
+        session: BytesN<32>,
+    ) -> Result<u64, Error> {
+        player.require_auth();
+        seat(&env, player, match_id, class_id, session, true)
+    }
+
+    /// Starts the match and fixes the on-chain dungeon seed. Callable by the
+    /// creator or by any seated player once at least 2 players joined.
+    pub fn start_match(env: Env, caller: Address, match_id: u64) -> Result<u64, Error> {
+        caller.require_auth();
+        let mut info = load_match(&env, match_id)?;
+        let players = load_players(&env, match_id);
+        if caller != info.creator && !players.iter().any(|p| p.address == caller) {
+            return Err(Error::Unauthorized);
+        }
+        begin(&env, &mut info, &players)
+    }
+
+    /// `start_match` authorised by a seated player's session key instead of a
+    /// wallet (anyone may relay it). Lets a host start before the room is full.
+    pub fn start_signed(
+        env: Env,
+        match_id: u64,
+        player: Address,
+        signature: BytesN<64>,
+    ) -> Result<u64, Error> {
+        let mut info = load_match(&env, match_id)?;
+        let players = load_players(&env, match_id);
+        let entry = players
+            .iter()
+            .find(|p| p.address == player)
+            .ok_or(Error::Unauthorized)?;
+        let msg = (
+            symbol_short!("start"),
+            env.current_contract_address(),
+            match_id,
+            player,
+        )
+            .to_xdr(&env);
+        verify_session(&env, &entry.session, &msg, &signature)?;
+        begin(&env, &mut info, &players)
+    }
+
+    /// Posts the final score and the SHA-256 hash of the player's action log.
+    /// When the last player submits, the winner is decided and paid automatically.
+    pub fn submit_result(
+        env: Env,
+        player: Address,
+        match_id: u64,
+        score: u32,
+        actions_hash: BytesN<32>,
+    ) -> Result<(), Error> {
+        player.require_auth();
+        record_result(&env, player, match_id, score, actions_hash)
+    }
+
+    /// `submit_result` signed with the player's session key: anyone may relay
+    /// it, so the player's wallet is not asked to sign again at the end. The
+    /// signed message is the XDR of
+    /// `("result", vault_address, match_id, player, score, actions_hash)`.
+    pub fn submit_signed(
+        env: Env,
+        match_id: u64,
+        player: Address,
+        score: u32,
+        actions_hash: BytesN<32>,
+        signature: BytesN<64>,
+    ) -> Result<(), Error> {
+        let players = load_players(&env, match_id);
+        let entry = players
+            .iter()
+            .find(|p| p.address == player)
+            .ok_or(Error::NotAPlayer)?;
+        let msg = (
+            symbol_short!("result"),
+            env.current_contract_address(),
+            match_id,
+            player.clone(),
+            score,
+            actions_hash.clone(),
+        )
+            .to_xdr(&env);
+        verify_session(&env, &entry.session, &msg, &signature)?;
+        record_result(&env, player, match_id, score, actions_hash)
+    }
+
+    /// Pays 100 % of the pool to the winner if it was not paid automatically
+    /// (matches settle and pay in the same call, so this is a fallback).
+    /// Anyone may trigger it; funds can only ever go to the recorded winner, once.
+    pub fn claim_prize(env: Env, match_id: u64) -> Result<i128, Error> {
+        let mut info = load_match(&env, match_id)?;
+        if info.status != MatchStatus::Finished {
+            return Err(Error::NotFinished);
+        }
+        if info.prize_claimed {
+            return Err(Error::AlreadyClaimed);
+        }
+        pay_winner(&env, &mut info)
+    }
+
+    /// Creator can cancel a room that has not started; every deposit is refunded.
+    pub fn cancel_match(env: Env, creator: Address, match_id: u64) -> Result<(), Error> {
+        creator.require_auth();
+        let mut info = load_match(&env, match_id)?;
+        if info.creator != creator {
+            return Err(Error::Unauthorized);
+        }
+        if info.status != MatchStatus::Waiting {
+            return Err(Error::NotWaiting);
+        }
+        let players = load_players(&env, match_id);
+        info.status = MatchStatus::Cancelled;
+        info.prize_claimed = true;
+        save_match(&env, &info);
+
+        let refunded = refund_all(&env, &info, &players);
+        MatchCancelled { match_id, refunded }.publish(&env);
+        Ok(())
+    }
+
+    /// Settles a stalled match after the result window (longer for deeper
+    /// raids): the best submitted score wins; if nobody submitted, every
+    /// deposit is refunded.
+    pub fn force_finish(env: Env, match_id: u64) -> Result<(), Error> {
+        let mut info = load_match(&env, match_id)?;
+        if info.status != MatchStatus::InProgress {
+            return Err(Error::NotInProgress);
+        }
+        if env.ledger().sequence() < info.started_ledger.saturating_add(result_window(&info)) {
+            return Err(Error::WindowStillOpen);
+        }
+        let players = load_players(&env, match_id);
+        if players.iter().any(|p| p.has_submitted) {
+            finalize(&env, &mut info, &players);
+        } else {
+            info.status = MatchStatus::Cancelled;
+            info.prize_claimed = true;
+            save_match(&env, &info);
+            let refunded = refund_all(&env, &info, &players);
+            MatchCancelled { match_id, refunded }.publish(&env);
+        }
+        Ok(())
+    }
+
+    // ----------------------------- queries --------------------------------
+
+    pub fn get_match(env: Env, match_id: u64) -> Result<MatchInfo, Error> {
+        load_match(&env, match_id)
+    }
+
+    pub fn get_players(env: Env, match_id: u64) -> Result<Vec<PlayerEntry>, Error> {
+        load_match(&env, match_id)?;
+        Ok(load_players(&env, match_id))
+    }
+
+    /// Id that the next `create_match` will return (useful for lobbies).
+    pub fn next_match_id(env: Env) -> u64 {
+        env.storage().instance().get(&DataKey::NextId).unwrap_or(1)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Internals
+// ---------------------------------------------------------------------------
+
+/// `seed = timestamp ^ rotl(sequence, 17)` (per spec), additionally mixed with the
+/// match id so two matches started in the same ledger still get different maps.
+fn derive_seed(env: &Env, match_id: u64) -> u64 {
+    let ts = env.ledger().timestamp();
+    let seq = env.ledger().sequence() as u64;
+    let base = ts ^ seq.rotate_left(17);
+    base ^ match_id.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+/// Ledgers a raid gets before it can be force-settled (scales with its depth).
+pub fn result_window(info: &MatchInfo) -> u32 {
+    RESULT_WINDOW_LEDGERS.saturating_mul(info.floors.max(1))
+}
+
+fn new_match(
+    env: &Env,
+    creator: Address,
+    token: Address,
+    entry_fee: i128,
+    max_players: u32,
+    floors: u32,
+) -> Result<u64, Error> {
+    if !(MIN_PLAYERS..=MAX_PLAYERS).contains(&max_players) {
+        return Err(Error::InvalidPlayerCount);
+    }
+    if entry_fee <= 0 {
+        return Err(Error::InvalidEntryFee);
+    }
+    if !(MIN_FLOORS..=MAX_FLOORS).contains(&floors) {
+        return Err(Error::InvalidFloors);
+    }
+
+    let id: u64 = env.storage().instance().get(&DataKey::NextId).unwrap_or(1);
+    env.storage().instance().set(&DataKey::NextId, &(id + 1));
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+
+    let info = MatchInfo {
+        id,
+        creator: creator.clone(),
+        token: token.clone(),
+        entry_fee,
+        max_players,
+        floors,
+        player_count: 0,
+        status: MatchStatus::Waiting,
+        seed: 0,
+        started_ledger: 0,
+        winner: None,
+        prize_claimed: false,
+    };
+    save_match(env, &info);
+    save_players(env, id, &Vec::new(env));
+
+    MatchCreated {
+        match_id: id,
+        creator,
+        token,
+        entry_fee,
+        max_players,
+        floors,
+    }
+    .publish(env);
+    Ok(id)
+}
+
+/// Seats `player` (auth already checked) and takes the entry fee. With
+/// `auto_start`, filling the last seat starts the match; returns the seed (0 if
+/// the match has not started).
+fn seat(
+    env: &Env,
+    player: Address,
+    match_id: u64,
+    class_id: u32,
+    session: BytesN<32>,
+    auto_start: bool,
+) -> Result<u64, Error> {
+    if class_id > MAX_CLASS_ID {
+        return Err(Error::InvalidClass);
+    }
+    let mut info = load_match(env, match_id)?;
+    if info.status != MatchStatus::Waiting {
+        return Err(Error::NotWaiting);
+    }
+    let mut players = load_players(env, match_id);
+    if players.len() >= info.max_players {
+        return Err(Error::MatchFull);
+    }
+    if players.iter().any(|p| p.address == player) {
+        return Err(Error::AlreadyJoined);
+    }
+
+    // Effects before interaction.
+    players.push_back(PlayerEntry {
+        address: player.clone(),
+        class_id,
+        score: 0,
+        actions_hash: BytesN::from_array(env, &[0u8; 32]),
+        has_submitted: false,
+        submit_rank: 0,
+        session,
+    });
+    info.player_count = players.len();
+    save_players(env, match_id, &players);
+    save_match(env, &info);
+
+    token::Client::new(env, &info.token).transfer(
+        &player,
+        env.current_contract_address(),
+        &info.entry_fee,
+    );
+
+    PlayerJoined {
+        match_id,
+        player,
+        class_id,
+    }
+    .publish(env);
+
+    if auto_start && players.len() == info.max_players {
+        return begin(env, &mut info, &players);
+    }
+    Ok(0)
+}
+
+/// Waiting -> InProgress with the ledger-derived seed.
+fn begin(env: &Env, info: &mut MatchInfo, players: &Vec<PlayerEntry>) -> Result<u64, Error> {
+    if info.status != MatchStatus::Waiting {
+        return Err(Error::NotWaiting);
+    }
+    if players.len() < MIN_PLAYERS {
+        return Err(Error::NotEnoughPlayers);
+    }
+    let seed = derive_seed(env, info.id);
+    info.seed = seed;
+    info.status = MatchStatus::InProgress;
+    info.started_ledger = env.ledger().sequence();
+    save_match(env, info);
+    MatchStarted {
+        match_id: info.id,
+        seed,
+    }
+    .publish(env);
+    Ok(seed)
+}
+
+/// Traps unless `signature` is `session`'s ed25519 signature of `msg`.
+fn verify_session(
+    env: &Env,
+    session: &BytesN<32>,
+    msg: &Bytes,
+    signature: &BytesN<64>,
+) -> Result<(), Error> {
+    if session.to_array() == [0u8; 32] {
+        return Err(Error::NoSessionKey);
+    }
+    env.crypto().ed25519_verify(session, msg, signature);
+    Ok(())
+}
+
+fn record_result(
+    env: &Env,
+    player: Address,
+    match_id: u64,
+    score: u32,
+    actions_hash: BytesN<32>,
+) -> Result<(), Error> {
+    let mut info = load_match(env, match_id)?;
+    if info.status != MatchStatus::InProgress {
+        return Err(Error::NotInProgress);
+    }
+    let mut players = load_players(env, match_id);
+    let idx = players
+        .iter()
+        .position(|p| p.address == player)
+        .ok_or(Error::NotAPlayer)? as u32;
+
+    let mut entry = players.get_unchecked(idx);
+    if entry.has_submitted {
+        return Err(Error::AlreadySubmitted);
+    }
+    let rank = players.iter().filter(|p| p.has_submitted).count() as u32 + 1;
+    entry.score = score;
+    entry.actions_hash = actions_hash.clone();
+    entry.has_submitted = true;
+    entry.submit_rank = rank;
+    players.set(idx, entry);
+    save_players(env, match_id, &players);
+
+    ResultSubmitted {
+        match_id,
+        player,
+        score,
+        actions_hash,
+    }
+    .publish(env);
+
+    if rank == players.len() {
+        finalize(env, &mut info, &players);
+    }
+    Ok(())
+}
+
+/// Transfers the whole pool to the recorded winner and marks it paid.
+fn pay_winner(env: &Env, info: &mut MatchInfo) -> Result<i128, Error> {
+    let winner = info.winner.clone().ok_or(Error::NoWinner)?;
+    let pool = info.entry_fee * info.player_count as i128;
+    info.prize_claimed = true;
+    save_match(env, info);
+    token::Client::new(env, &info.token).transfer(&env.current_contract_address(), &winner, &pool);
+    PrizeClaimed {
+        match_id: info.id,
+        winner,
+        amount: pool,
+    }
+    .publish(env);
+    Ok(pool)
+}
+
+/// Highest score wins; ties go to the lowest `submit_rank` (first to post).
+fn pick_winner(players: &Vec<PlayerEntry>) -> Option<Address> {
+    let mut best: Option<PlayerEntry> = None;
+    for p in players.iter().filter(|p| p.has_submitted) {
+        best = match best {
+            None => Some(p),
+            Some(b)
+                if p.score > b.score || (p.score == b.score && p.submit_rank < b.submit_rank) =>
+            {
+                Some(p)
+            }
+            keep => keep,
+        };
+    }
+    best.map(|b| b.address)
+}
+
+/// Decides the winner and pays them in the same call (winner takes all).
+fn finalize(env: &Env, info: &mut MatchInfo, players: &Vec<PlayerEntry>) {
+    info.winner = pick_winner(players);
+    info.status = MatchStatus::Finished;
+    save_match(env, info);
+    MatchFinished {
+        match_id: info.id,
+        winner: info.winner.clone(),
+        pool: info.entry_fee * info.player_count as i128,
+    }
+    .publish(env);
+    if info.winner.is_some() {
+        let _ = pay_winner(env, info);
+    }
+}
+
+fn refund_all(env: &Env, info: &MatchInfo, players: &Vec<PlayerEntry>) -> i128 {
+    let client = token::Client::new(env, &info.token);
+    let mut total = 0i128;
+    for p in players.iter() {
+        client.transfer(&env.current_contract_address(), &p.address, &info.entry_fee);
+        total += info.entry_fee;
+    }
+    total
+}
+
+fn load_match(env: &Env, id: u64) -> Result<MatchInfo, Error> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Match(id))
+        .ok_or(Error::MatchNotFound)
+}
+
+fn save_match(env: &Env, info: &MatchInfo) {
+    let key = DataKey::Match(info.id);
+    env.storage().persistent().set(&key, info);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn load_players(env: &Env, id: u64) -> Vec<PlayerEntry> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Players(id))
+        .unwrap_or_else(|| Vec::new(env))
+}
+
+fn save_players(env: &Env, id: u64, players: &Vec<PlayerEntry>) {
+    let key = DataKey::Players(id);
+    env.storage().persistent().set(&key, players);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+#[cfg(test)]
+mod test;

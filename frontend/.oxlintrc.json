@@ -1,0 +1,53 @@
+{
+  // Oxlint instead of ESLint: the project builds with TypeScript 7 (native),
+  // which typescript-eslint does not support yet (it needs TS < 6.1).
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "unicorn", "oxc", "import", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "warn"
+  },
+  "env": { "browser": true, "es2024": true },
+  "rules": {
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "warn",
+    // React 17+ JSX transform: no `import React` needed.
+    "react/react-in-jsx-scope": "off",
+    "no-console": ["error", { "allow": ["error", "warn"] }],
+    "no-debugger": "error",
+    "eqeqeq": ["error", "smart"],
+    "prefer-const": "error",
+    "no-var": "error",
+    "typescript/no-explicit-any": "error",
+    "import/no-cycle": "error",
+
+    // React Compiler rules: this app does not use the compiler, and the 3D
+    // scene mutates three.js objects through refs inside useFrame by design
+    // (the standard React Three Fiber pattern for 60 fps animation).
+    "react/immutability": "off",
+    "react/refs": "off",
+    "react/purity": "off",
+
+    // Stellar transactions from one account must go out one after another
+    // (sequence numbers), and settlement polls the contract in a loop.
+    "no-await-in-loop": "off",
+
+    // Sorting / reversing arrays the code has just built is fine, and the
+    // deterministic engine is kept byte-for-byte stable on purpose.
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    "unicorn/no-new-array": "off",
+    "oxc/no-map-spread": "off",
+
+    // Static decorative lists (runes, embers) never reorder.
+    "react/no-array-index-key": "off",
+    // Small helpers stay next to the code that uses them.
+    "unicorn/consistent-function-scoping": "off",
+    // `window.__sd` is a dev-only debugging handle.
+    "no-underscore-dangle": "off",
+    // Side-effect imports: polyfills and global CSS.
+    "import/no-unassigned-import": "off"
+  },
+  "ignorePatterns": ["dist/**", "node_modules/**"]
+}
