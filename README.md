@@ -122,6 +122,8 @@ Both matches ran on 2026-12-14 from `npm run bot`, and in both **one player lied
 
 **4 players, 5 floors, 842 actions** (210 M of the 400 M instruction limit, 0.013 XLM): `resolve` [`e1531bb6…`](https://stellar.expert/explorer/testnet/tx/e1531bb62aeeed82c85c3ca51817f204e123adfe5a4868b51543887ea3220f47).
 
+**Played by hand, P2P between two browsers, 3 floors:** both signed `[7668, 1270]` and the same log hash, so the vault paid the 2 tUSDC pot at once: last result and payout [`6580770e…`](https://stellar.expert/explorer/testnet/tx/6580770e6a5a6c28cdeebb8775a68165987d5c7d4e06632c34431864174128f4).
+
 ---
 
 ## 🏗 Architecture
