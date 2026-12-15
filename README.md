@@ -35,6 +35,7 @@ The submission window opened on **2026-12-14**. This project already existed, so
 * Open rooms list (hidden when the host left), invite links, a refund button for abandoned rooms and a hall of fame, all read straight from the contract.
 * A public build at https://stellar-dungeon.vercel.app.
 * A first-match coach in the HUD, and end-to-end tests that play the game in a real browser, including a staked match on Testnet.
+* Class balance measured over thousands of bot matches (`npm run balance`) and retuned in both engines; the bot also stopped wasting the Bard's ability and thinks about a third faster.
 * The Testnet tokens now renew their own lifetime, plus `npm run ttl:testnet` for the deployed contracts.
 
 ---
@@ -107,8 +108,8 @@ SOURCE=my-mainnet-key npm run deploy:mainnet      # writes frontend/src/stellar/
 
 | Contract | ID |
 | --- | --- |
-| **DungeonVault** | [`CBNOTVDCLDXIPPIR3SP3HO4FV6XCJF2E2EXEIWXHEVDYEPMNPSBCJ3LJ`](https://stellar.expert/explorer/testnet/contract/CBNOTVDCLDXIPPIR3SP3HO4FV6XCJF2E2EXEIWXHEVDYEPMNPSBCJ3LJ) |
-| **DungeonReferee** | [`CB3FDWRCLNRMBRUSX52GJRCREXNPTQZZ5OVA3SPK6GYLJOGMJ6PCQXBD`](https://stellar.expert/explorer/testnet/contract/CB3FDWRCLNRMBRUSX52GJRCREXNPTQZZ5OVA3SPK6GYLJOGMJ6PCQXBD) |
+| **DungeonVault** | [`CAYSSEQ2T7OSXCV2ORMOIA7VF5ZN3ISXPINS2SJT2OHWXEN6BGCXU5IL`](https://stellar.expert/explorer/testnet/contract/CAYSSEQ2T7OSXCV2ORMOIA7VF5ZN3ISXPINS2SJT2OHWXEN6BGCXU5IL) |
+| **DungeonReferee** | [`CBIEKMXJNGHR44OL2AGIBOCKTDDJKOCEXZ2VH3RPGQTD4TETFD7Q7LZD`](https://stellar.expert/explorer/testnet/contract/CBIEKMXJNGHR44OL2AGIBOCKTDDJKOCEXZ2VH3RPGQTD4TETFD7Q7LZD) |
 | tUSDC (SEP-41 test token + faucet) | [`CBGXN64OICCT7PCPFP6FKLV546NLA4OU6YC5TS6IQ5RYGPXLOYBD2QQ6`](https://stellar.expert/explorer/testnet/contract/CBGXN64OICCT7PCPFP6FKLV546NLA4OU6YC5TS6IQ5RYGPXLOYBD2QQ6) |
 | tUSDT0 (SEP-41 test token + faucet) | [`CDXCCPRHGTVISGXO54CITN5IGOEY3RJHIQFCYSPEXYJB3Z4T6EBGANNV`](https://stellar.expert/explorer/testnet/contract/CDXCCPRHGTVISGXO54CITN5IGOEY3RJHIQFCYSPEXYJB3Z4T6EBGANNV) |
 
@@ -119,19 +120,19 @@ The test tokens only exist so anyone can get stake money instantly (`faucet`: 10
 
 Both matches ran on 2026-12-14 from `npm run bot`, and in both **one player lied about the score**, so the referee replayed the match.
 
-**2 players, 3 floors, 298 actions** (81 M instructions):
+**2 players, 3 floors, 292 actions** (90 M instructions):
 
 | Step | Transaction |
 | --- | --- |
-| `open_match` (room + first deposit) | [`d58e7bf3…`](https://stellar.expert/explorer/testnet/tx/d58e7bf35d24f302e876c1cbcd1db5459b1e281ce46acaa5db21b4f67a2263ab) |
-| `join_with_session` (last seat, match starts) | [`7a29d22d…`](https://stellar.expert/explorer/testnet/tx/7a29d22d8650d1dbca5ce2f1a162db19f07b0b57d2e9b491b67382e90bc6c41a) |
-| `submit_signed` `[5554, 7687]` by the honest player | [`6a4b21b2…`](https://stellar.expert/explorer/testnet/tx/6a4b21b221b80cbc2f96a9d515f3f2953d05d155ff62eb8ed244f6ea5d5a0497) |
-| `submit_signed` `[5554, 8687]` by the liar → `Disputed` | [`d1763f6a…`](https://stellar.expert/explorer/testnet/tx/d1763f6af3e1f1cb7e505457872985044419da28846eb048fc1f6975ed009859) |
-| `resolve` → replayed, real winner paid 10 tUSDC | [`0b69516b…`](https://stellar.expert/explorer/testnet/tx/0b69516b22d6a9758d4834c794ef861a3b27a69e750bb3605546c0b8d77163a8) |
+| `open_match` (room + first deposit) | [`4080e085…`](https://stellar.expert/explorer/testnet/tx/4080e085efc6b46ef8e833396e3db9c7970afb6a39fa1a5113fed508ac97f6ab) |
+| `join_with_session` (last seat, match starts) | [`ff44a762…`](https://stellar.expert/explorer/testnet/tx/ff44a7623d58a0ea04e248e526f56e5251371b11db4f23fd213f69435cc256dc) |
+| `submit_signed` `[10460, 4201]` by the honest player | [`73d7b78b…`](https://stellar.expert/explorer/testnet/tx/73d7b78b3e6f5b848605ce69c665d0ef21621ac71ec5e96537eab9e1468e36e9) |
+| `submit_signed` `[10460, 11460]` by the liar → `Disputed` | [`c10e8460…`](https://stellar.expert/explorer/testnet/tx/c10e84601f90cad26e7eef1e972ba45f0c4bf162ad7d871de83448eca2e30874) |
+| `resolve` → replayed, real winner paid 10 tUSDC | [`14d83e10…`](https://stellar.expert/explorer/testnet/tx/14d83e1059af0b2267de168d6ea5427552702b788870517f0a611510af9f0472) |
 
-**4 players, 5 floors, 842 actions** (210 M of the 400 M instruction limit, 0.013 XLM): `resolve` [`e1531bb6…`](https://stellar.expert/explorer/testnet/tx/e1531bb62aeeed82c85c3ca51817f204e123adfe5a4868b51543887ea3220f47).
+**4 players, 5 floors, 756 actions** (190 M of the 400 M instruction limit, 0.013 XLM): `resolve` [`972a5215…`](https://stellar.expert/explorer/testnet/tx/972a521568862c370c4f0eb8c11677459019fc7d3454cb866be4dc5b80f099b1).
 
-**Played by hand, P2P between two browsers, 3 floors:** both signed `[7668, 1270]` and the same log hash, so the vault paid the 2 tUSDC pot at once: last result and payout [`6580770e…`](https://stellar.expert/explorer/testnet/tx/6580770e6a5a6c28cdeebb8775a68165987d5c7d4e06632c34431864174128f4).
+**Played by hand, P2P between two browsers, 3 floors** (on the deployment before the class rebalance): both signed `[7668, 1270]` and the same log hash, so the vault paid the 2 tUSDC pot at once: last result and payout [`6580770e…`](https://stellar.expert/explorer/testnet/tx/6580770e6a5a6c28cdeebb8775a68165987d5c7d4e06632c34431864174128f4).
 
 ---
 
@@ -248,10 +249,23 @@ Guardians scale with their own floor, and the Lich with the whole raid.
 
 | Class | HP | ATK | DEF | Mov | Ability | Passive |
 | --- | :-: | :-: | :-: | :-: | --- | --- |
-| ⚔️ Espadachín | 120 | 18 | 8 | 2 | **Tajo Giratorio** — 1.2× ATK to every adjacent enemy, +5 DEF until next turn | +20 % boss points |
-| 🔮 Mago | 75 | 26 | 3 | 2 | **Nova Arcana** — range-3 strike ignoring DEF (basic attack range 2) | +15 % kill points |
-| 🗡️ Pícaro | 90 | 21 | 5 | 3 | **Paso Sombrío** — teleport ≤3 tiles through obstacles, loots adjacent chests for free | +25 % chest points |
-| 🎻 Bardo | 95 | 16 | 6 | 3 | **Acorde de Fortuna** — stuns adjacent enemies, doubles XP & points on the next turn | +15 % total if never died |
+| ⚔️ Espadachín | 120 | 20 | 8 | 3 | **Tajo Giratorio** — 1.2× ATK to every adjacent enemy, +5 DEF until next turn | +20 % boss points |
+| 🔮 Mago | 75 | 24 | 3 | 2 | **Nova Arcana** — range-3 strike ignoring DEF (basic attack range 2) | +15 % kill points |
+| 🗡️ Pícaro | 90 | 18 | 5 | 3 | **Paso Sombrío** — teleport ≤3 tiles through obstacles, loots adjacent chests for free | +15 % chest points |
+| 🎻 Bardo | 95 | 19 | 6 | 3 | **Acorde de Fortuna** — stuns adjacent enemies, doubles XP & points on the next turn | +15 % total if never died |
+
+### Class balance
+
+Money rides on the pick, so it was measured: `npm run balance` plays every class in every seat on the same seeds, bots only, at 1, 3 and 5 floors. Win rates over 2,160 matches:
+
+| Class | 2 players, before → now (fair: 50 %) | 4 players, before → now (fair: 25 %) |
+| --- | :-: | :-: |
+| ⚔️ Espadachín | 24 % → 50 % | 10 % → 23 % |
+| 🔮 Mago | 60 % → 47 % | 33 % → 25 % |
+| 🗡️ Pícaro | 67 % → 49 % | 43 % → 29 % |
+| 🎻 Bardo | 49 % → 54 % | 14 % → 23 % |
+
+Known limits: bots do not play like people; the Rogue is still ahead on 5 floors; and whoever moves first still wins more often (57 % of 2-player matches).
 
 | Event | Points |
 | --- | --- |
@@ -299,6 +313,7 @@ Requirements: Node 20+, Rust + `wasm32v1-none` target, `stellar` CLI (v25+).
 npm install
 npm run dev              # frontend on :5173 (uses the deployed Testnet contracts)
 npm test                 # vitest (app + engine) + cargo test (contracts)
+npm run balance          # win rate per class and seat over ~1,000 bot matches
 npm run test:e2e         # plays practice matches in a browser (Edge locally, Chromium in CI)
                          # E2E_CHAIN=1 adds a staked match against the bot on Testnet
 npm run build            # production bundle in frontend/dist (static: host it anywhere)

@@ -40,9 +40,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     key: 'warrior',
     name: 'Espadachín',
     hp: 120,
-    atk: 18,
+    atk: 20,
     def: 8,
-    mov: 2,
+    mov: 3,
     range: 1,
     color: '#f59e0b',
     ability: {
@@ -57,7 +57,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     key: 'mage',
     name: 'Mago',
     hp: 75,
-    atk: 26,
+    atk: 24,
     def: 3,
     mov: 2,
     range: 2,
@@ -74,7 +74,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     key: 'rogue',
     name: 'Pícaro',
     hp: 90,
-    atk: 21,
+    atk: 18,
     def: 5,
     mov: 3,
     range: 1,
@@ -84,14 +84,14 @@ export const CLASSES: Record<ClassId, ClassDef> = {
       description: 'Teletransporte hasta 3 casillas ignorando obstáculos; abre gratis los cofres adyacentes.',
       range: 3,
     },
-    passive: '+25% puntos por cofres, reliquias y botín.',
+    passive: '+15% puntos por cofres, reliquias y botín.',
   },
   3: {
     id: 3,
     key: 'bard',
     name: 'Bardo',
     hp: 95,
-    atk: 16,
+    atk: 19,
     def: 6,
     mov: 3,
     range: 1,
@@ -372,7 +372,7 @@ export const xpForLevel = (level: number) => (level <= 1 ? 0 : 100 * (level - 1)
 export function passiveMultiplier(classId: ClassId, source: 'kill' | 'chest' | 'boss' | 'other'): number {
   if (classId === 0 && source === 'boss') return 1.2;
   if (classId === 1 && source === 'kill') return 1.15;
-  if (classId === 2 && source === 'chest') return 1.25;
+  if (classId === 2 && source === 'chest') return 1.15;
   return 1;
 }
 
@@ -390,7 +390,7 @@ addTranslations({
   Bardo: 'Bard',
   '+20% puntos por derrotar jefes.': '+20% points for defeating bosses.',
   '+15% puntos por enemigos eliminados.': '+15% points for slain enemies.',
-  '+25% puntos por cofres, reliquias y botín.': '+25% points from chests, relics and loot.',
+  '+15% puntos por cofres, reliquias y botín.': '+15% points from chests, relics and loot.',
   '+15% bonus total si termina la partida sin morir.': '+15% total bonus if you finish without dying.',
   'Tajo Giratorio': 'Whirling Slash',
   'Daña a todos los enemigos adyacentes (1.2x ATK) y +5 DEF hasta tu próximo turno.': 'Hits every adjacent enemy (1.2x ATK) and +5 DEF until your next turn.',

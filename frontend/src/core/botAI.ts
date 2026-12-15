@@ -25,6 +25,7 @@ import {
 } from './combatEngine';
 import { idx, inBounds } from './dungeonGen';
 import {
+  AP_PER_TURN,
   BELT_SIZE,
   BOARD_SIZE,
   type Action,
@@ -144,6 +145,22 @@ function killValue(s: GameState, p: PlayerState, e: EnemyState): number {
   }
 }
 
+/** The best thing the Bard's doubling could actually collect next turn. */
+function doubledHarvest(s: GameState, p: PlayerState, dist: Int16Array): number {
+  let best = 0;
+  for (const c of s.chests) {
+    if (!c.opened && stepsToReach(dist, [c.pos], 1) <= p.mov) best = Math.max(best, SCORE.chest * depthMult(s.floor));
+  }
+  for (const e of s.enemies) {
+    if (!e.alive) continue;
+    const steps = stepsToReach(dist, enemyTiles(e), CLASSES[p.classId].range);
+    if (steps > p.mov) continue;
+    const blows = steps === 0 ? AP_PER_TURN : 1;
+    if (e.hp <= (blows * p.atk * 20) / (e.def + 20)) best = Math.max(best, killValue(s, p, e));
+  }
+  return best;
+}
+
 /** Damage the monsters can plausibly deal to `p` in this round's enemy phase. */
 function incomingDamage(s: GameState, p: PlayerState, dist: Int16Array): { dmg: number; frost: boolean } {
   const def = effDef(p);
@@ -176,7 +193,20 @@ function incomingDamage(s: GameState, p: PlayerState, dist: Int16Array): { dmg: 
   return { dmg, frost };
 }
 
-export function evaluate(s: GameState, me: number): number {
+/** Distance fields already computed while choosing one action. */
+type FieldCache = Map<string, Int16Array>;
+
+/** Monsters stand still during the bot's own turn, so only these change a distance field. */
+function cachedField(s: GameState, from: Vec2, cache: FieldCache): Int16Array {
+  let key = `${s.floor},${idx(from.x, from.y)},`;
+  for (const e of s.enemies) key += e.alive ? '1' : '0';
+  for (const c of s.chests) key += c.opened ? '1' : '0';
+  let field = cache.get(key);
+  if (!field) cache.set(key, (field = distanceField(s, from)));
+  return field;
+}
+
+export function evaluate(s: GameState, me: number, fields: FieldCache = new Map()): number {
   const p: PlayerState = s.players[me];
   if (s.bossKilledBy === me) return 1e6 + p.score;
   if (s.bossKilledBy !== null) return -1e6;
@@ -185,10 +215,10 @@ export function evaluate(s: GameState, me: number): number {
   if (p.dead) return v - 400;
   v += Math.sqrt(p.hp / p.maxHp) * 140;
   v -= p.cooldown * 4;
-  if (p.fortunePending) v += 70;
   if (p.frozen) v -= 25;
 
-  const dist = distanceField(s, p.pos);
+  const dist = cachedField(s, p.pos, fields);
+  if (p.fortunePending) v += doubledHarvest(s, p, dist) * 0.6;
   const range = CLASSES[p.classId].range;
   const floorRoundsLeft = ((s.floor + 1) * s.maxRounds) / s.floors - s.round;
 
@@ -256,8 +286,8 @@ export function evaluate(s: GameState, me: number): number {
 const sim = (s: GameState, a: Action) => applyAction(s, a, { noAdvance: true }).state;
 
 /** Value of a line of play that still leaves AP to spend (only Haste does that). */
-function terminal(s: GameState, me: number): number {
-  const v = evaluate(s, me);
+function terminal(s: GameState, me: number, fields: FieldCache): number {
+  const v = evaluate(s, me, fields);
   const p = s.players[me];
   if (s.phase !== 'playing' || p.dead || p.ap <= 0) return v;
   return v + p.ap * (attackTargets(s, me).length ? 24 : 8);
@@ -267,8 +297,9 @@ function terminal(s: GameState, me: number): number {
 export function chooseBotAction(s: GameState): Action {
   const me = s.current;
   const candidates = legalActions(s).filter((a) => a.type !== 'end');
+  const fields: FieldCache = new Map();
   let bestAction: Action = { type: 'end' };
-  let bestValue = evaluate(s, me);
+  let bestValue = evaluate(s, me, fields);
 
   for (const a1 of candidates) {
     let s1: GameState;
@@ -277,13 +308,13 @@ export function chooseBotAction(s: GameState): Action {
     } catch {
       continue;
     }
-    let value = evaluate(s1, me);
+    let value = evaluate(s1, me, fields);
     const p1 = s1.players[me];
     if (s1.phase === 'playing' && s1.floor === s.floor && p1.ap >= 1 && !p1.dead) {
       for (const a2 of legalActions(s1)) {
         if (a2.type === 'end') continue;
         try {
-          value = Math.max(value, terminal(sim(s1, a2), me));
+          value = Math.max(value, terminal(sim(s1, a2), me, fields));
         } catch {
           /* ignore */
         }

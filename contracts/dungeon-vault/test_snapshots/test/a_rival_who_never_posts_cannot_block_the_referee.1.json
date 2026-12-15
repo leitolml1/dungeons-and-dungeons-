@@ -179,7 +179,7 @@
     ],
     [
       [
-        "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM",
+        "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
         {
           "function": {
             "contract_fn": {
@@ -187,7 +187,7 @@
               "function_name": "submit_result",
               "args": [
                 {
-                  "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
+                  "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4"
                 },
                 {
                   "u64": "1"
@@ -195,15 +195,15 @@
                 {
                   "vec": [
                     {
-                      "u32": 1645
+                      "u32": 1145
                     },
                     {
-                      "u32": 750
+                      "u32": 1226
                     }
                   ]
                 },
                 {
-                  "bytes": "eaee92970b2b6d8efe5650c9b0c0757df2b1f465024436b221e6b5a4e00ce344"
+                  "bytes": "23a591dd0c4e92bcba303fb38e6cc391538b7a6078b627723b26bb81b49b47ef"
                 }
               ]
             }
@@ -444,7 +444,7 @@
                       "symbol": "winner"
                     },
                     "val": {
-                      "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4"
+                      "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
                     }
                   }
                 ]
@@ -482,7 +482,7 @@
                           "symbol": "actions_hash"
                         },
                         "val": {
-                          "bytes": "0000000000000000000000000000000000000000000000000000000000000000"
+                          "bytes": "23a591dd0c4e92bcba303fb38e6cc391538b7a6078b627723b26bb81b49b47ef"
                         }
                       },
                       {
@@ -498,80 +498,12 @@
                           "symbol": "claim"
                         },
                         "val": {
-                          "vec": []
-                        }
-                      },
-                      {
-                        "key": {
-                          "symbol": "class_id"
-                        },
-                        "val": {
-                          "u32": 1
-                        }
-                      },
-                      {
-                        "key": {
-                          "symbol": "has_submitted"
-                        },
-                        "val": {
-                          "bool": false
-                        }
-                      },
-                      {
-                        "key": {
-                          "symbol": "score"
-                        },
-                        "val": {
-                          "u32": 1645
-                        }
-                      },
-                      {
-                        "key": {
-                          "symbol": "session"
-                        },
-                        "val": {
-                          "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
-                        }
-                      },
-                      {
-                        "key": {
-                          "symbol": "submit_rank"
-                        },
-                        "val": {
-                          "u32": 0
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "map": [
-                      {
-                        "key": {
-                          "symbol": "actions_hash"
-                        },
-                        "val": {
-                          "bytes": "eaee92970b2b6d8efe5650c9b0c0757df2b1f465024436b221e6b5a4e00ce344"
-                        }
-                      },
-                      {
-                        "key": {
-                          "symbol": "address"
-                        },
-                        "val": {
-                          "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
-                        }
-                      },
-                      {
-                        "key": {
-                          "symbol": "claim"
-                        },
-                        "val": {
                           "vec": [
                             {
-                              "u32": 1645
+                              "u32": 1145
                             },
                             {
-                              "u32": 750
+                              "u32": 1226
                             }
                           ]
                         }
@@ -581,7 +513,7 @@
                           "symbol": "class_id"
                         },
                         "val": {
-                          "u32": 2
+                          "u32": 1
                         }
                       },
                       {
@@ -597,7 +529,75 @@
                           "symbol": "score"
                         },
                         "val": {
-                          "u32": 750
+                          "u32": 1145
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "session"
+                        },
+                        "val": {
+                          "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "submit_rank"
+                        },
+                        "val": {
+                          "u32": 1
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "map": [
+                      {
+                        "key": {
+                          "symbol": "actions_hash"
+                        },
+                        "val": {
+                          "bytes": "0000000000000000000000000000000000000000000000000000000000000000"
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "address"
+                        },
+                        "val": {
+                          "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "claim"
+                        },
+                        "val": {
+                          "vec": []
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "class_id"
+                        },
+                        "val": {
+                          "u32": 2
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "has_submitted"
+                        },
+                        "val": {
+                          "bool": false
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "score"
+                        },
+                        "val": {
+                          "u32": 1226
                         }
                       },
                       {
@@ -613,7 +613,7 @@
                           "symbol": "submit_rank"
                         },
                         "val": {
-                          "u32": 1
+                          "u32": 0
                         }
                       }
                     ]
@@ -683,6 +683,26 @@
               "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
               "key": {
                 "ledger_key_nonce": {
+                  "nonce": "4270020994084947596"
+                }
+              },
+              "durability": "temporary",
+              "val": "void"
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 6312999
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+              "key": {
+                "ledger_key_nonce": {
                   "nonce": "4837995959683129791"
                 }
               },
@@ -704,26 +724,6 @@
               "key": {
                 "ledger_key_nonce": {
                   "nonce": "2032731177588607455"
-                }
-              },
-              "durability": "temporary",
-              "val": "void"
-            }
-          },
-          "ext": "v0"
-        },
-        "live_until": 6312999
-      },
-      {
-        "entry": {
-          "last_modified_ledger_seq": 0,
-          "data": {
-            "contract_data": {
-              "ext": "v0",
-              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM",
-              "key": {
-                "ledger_key_nonce": {
-                  "nonce": "4270020994084947596"
                 }
               },
               "durability": "temporary",
@@ -811,7 +811,7 @@
                       "symbol": "amount"
                     },
                     "val": {
-                      "i128": "550000000"
+                      "i128": "450000000"
                     }
                   },
                   {
@@ -863,7 +863,7 @@
                       "symbol": "amount"
                     },
                     "val": {
-                      "i128": "450000000"
+                      "i128": "550000000"
                     }
                   },
                   {

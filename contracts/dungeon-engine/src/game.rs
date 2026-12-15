@@ -51,10 +51,10 @@ impl Class {
     /// (hp, attack, defence, movement)
     fn base(self) -> (i32, i32, i32, i32) {
         match self {
-            Class::Warrior => (120, 18, 8, 2),
-            Class::Mage => (75, 26, 3, 2),
-            Class::Rogue => (90, 21, 5, 3),
-            Class::Bard => (95, 16, 6, 3),
+            Class::Warrior => (120, 20, 8, 3),
+            Class::Mage => (75, 24, 3, 2),
+            Class::Rogue => (90, 18, 5, 3),
+            Class::Bard => (95, 19, 6, 3),
         }
     }
 

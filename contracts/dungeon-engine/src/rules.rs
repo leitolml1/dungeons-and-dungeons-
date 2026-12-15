@@ -80,7 +80,7 @@ impl Game {
         let passive = match (p.class, source) {
             (Class::Warrior, Source::Boss) => 120,
             (Class::Mage, Source::Kill) => 115,
-            (Class::Rogue, Source::Chest) => 125,
+            (Class::Rogue, Source::Chest) => 115,
             _ => 100,
         };
         let fortune = if p.fortune_active { 2 } else { 1 };

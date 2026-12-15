@@ -7,7 +7,9 @@ import { CLASS_ROLE, ClassCrest } from './art';
 /** Kept for places that still want a one-character class marker (combat log, titles). */
 export const CLASS_ICON: Record<ClassId, string> = { 0: '⚔️', 1: '🔮', 2: '🗡️', 3: '🎻' };
 
-const MAX = { hp: 120, atk: 26, def: 8 };
+/** The strongest hero fills each bar. */
+const highest = (stat: 'hp' | 'atk' | 'def') => Math.max(...CLASS_LIST.map((c) => c[stat]));
+const MAX = { hp: highest('hp'), atk: highest('atk'), def: highest('def') };
 
 function Pips({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
   const lit = Math.max(1, Math.round((value / max) * 5));
