@@ -142,7 +142,7 @@ function NetworkSwitch() {
                   ? n.id === 'mainnet'
                     ? tr('USDC real', 'Real USDC')
                     : tr('Dinero de prueba', 'Test money')
-                  : tr('El contrato DungeonVault aún no está desplegado en esta red (npm run deploy:mainnet)', 'The DungeonVault contract is not deployed on this network yet (npm run deploy:mainnet)')
+                  : tr('Próximamente: durante la hackatón se juega en Testnet, con dinero de prueba', 'Coming soon: during the hackathon the game runs on Testnet, with test money')
               }
               className={`rounded-full px-3 py-1 text-[11px] font-bold tracking-wider uppercase transition ${
                 on

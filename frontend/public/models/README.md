@@ -1,7 +1,10 @@
 # Optional 3D models
 
 The game ships with **procedural low-poly fallbacks** for every character, so it
-looks complete without any download. Drop `.glb` files here to replace them:
+looks complete without any download. To replace one, drop its `.glb` file here
+**and** add its name to `SHIPPED_MODELS` in `src/components/3d/modelList.ts`
+(the game only asks for listed models, so a build without them makes no
+requests):
 
 | File            | Used for                 |
 | --------------- | ------------------------ |

@@ -1,26 +1,13 @@
 /**
- * Optional .glb support (KayKit / Quaternius packs). If `/models/<name>.glb`
- * exists it replaces the procedural mesh; otherwise the procedural fallback
- * is rendered, so the game always looks complete.
+ * Optional .glb support (KayKit / Quaternius packs). A model listed in
+ * `modelList.ts` replaces the procedural mesh; every other name renders the
+ * procedural fallback, so the game always looks complete.
  */
 import { useGLTF } from '@react-three/drei';
-import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useMemo, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-
-const availability = new Map<string, Promise<boolean>>();
-
-function checkModel(name: string): Promise<boolean> {
-  if (!availability.has(name)) {
-    availability.set(
-      name,
-      fetch(`/models/${name}.glb`, { method: 'HEAD' })
-        .then((r) => r.ok && !(r.headers.get('content-type') ?? '').includes('text/html'))
-        .catch(() => false),
-    );
-  }
-  return availability.get(name)!;
-}
+import { hasModel } from './modelList';
 
 function GlbModel({ name, height }: { name: string; height: number }) {
   const { scene } = useGLTF(`/models/${name}.glb`);
@@ -43,15 +30,7 @@ function GlbModel({ name, height }: { name: string; height: number }) {
 }
 
 export function OptionalModel({ name, height, children }: { name: string; height: number; children: ReactNode }) {
-  const [available, setAvailable] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    checkModel(name).then((ok) => alive && setAvailable(ok));
-    return () => {
-      alive = false;
-    };
-  }, [name]);
-  if (!available) return <>{children}</>;
+  if (!hasModel(name)) return <>{children}</>;
   return (
     <Suspense fallback={children}>
       <GlbModel name={name} height={height} />

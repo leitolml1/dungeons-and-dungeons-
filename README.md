@@ -338,7 +338,7 @@ npm run engine:fixtures  # after changing the generator: refresh the Rust parity
 ```
 
 * **P2P on one machine:** open `http://localhost:5173/` and `http://localhost:5173/?wallet=2` — the second tab gets its own quick wallet.
-* **Optional 3D models:** drop KayKit / Quaternius `.glb` files in `frontend/public/models/` (see the README there). Procedural meshes are used otherwise.
+* **Optional 3D models:** drop KayKit / Quaternius `.glb` files in `frontend/public/models/` and list their names in `frontend/src/components/3d/modelList.ts` (see the README there). Procedural meshes are used otherwise.
 * **Config:** everything is read from `frontend/src/stellar/deployments.testnet.json`; `VITE_*` variables in `frontend/.env.local` override it (see `.env.example`).
 
 ```
