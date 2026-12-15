@@ -1,3 +1,4 @@
+import { BoardTooltip } from '../ui/BoardTooltip';
 import { DungeonScene } from './DungeonScene';
 import { OverlayLayer } from './overlay';
 
@@ -12,6 +13,7 @@ export default function GameScene() {
         <DungeonScene />
       </div>
       <OverlayLayer />
+      <BoardTooltip />
     </>
   );
 }

@@ -32,6 +32,7 @@ import type { SessionKey } from '../stellar/session';
 import { MatchStatus } from '../stellar/vaultTypes';
 import type { WalletSigner } from '../stellar/wallet';
 import { anim } from './fxStore';
+import { timeScale } from './playPrefs';
 import { presentEvents, TITLE_CARD, type FloorTransition, type PresentHooks } from './presentEvents';
 
 export type { FloorTransition } from './presentEvents';
@@ -153,6 +154,8 @@ const burnerSlot = () => {
 };
 let turnTimer: ReturnType<typeof setTimeout> | null = null;
 const TURN_TIMEOUT_MS = 60_000;
+/** A bot "thinks" this long between its moves (halved at ×2 speed). */
+const BOT_PAUSE_MS = 420;
 
 const randomSeed = () => {
   const b = new Uint32Array(2);
@@ -193,7 +196,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         const cur = get();
         if (cur.game !== g) return; // state moved on
         cur.dispatch(chooseBotAction(g));
-      }, wait + 420);
+      }, wait + BOT_PAUSE_MS * timeScale());
     }
     // P2P hub: skip players that went AFK.
     if (turnTimer) clearTimeout(turnTimer);

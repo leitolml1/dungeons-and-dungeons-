@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import type { Vec2 } from '../../core/types';
 import { anim, tileToWorld, type MoveStep } from '../../store/fxStore';
 
-const STEP_MS = 160;
 const LUNGE_MS = 260;
 const HIT_MS = 260;
 const DEATH_MS = 520;
@@ -56,7 +55,7 @@ export function useEntityMotion(id: string, target: Vec2, offset: Vec2 = { x: 0,
           q.shift();
         } else {
           if (!stepFrom.current.has(step)) stepFrom.current.set(step, pos.current.clone());
-          const elapsed = (now - step.startAt) / STEP_MS;
+          const elapsed = (now - step.startAt) / step.stepMs;
           const i = Math.floor(elapsed);
           if (i >= step.path.length) {
             pos.current.copy(toWorld(step.path[step.path.length - 1]));

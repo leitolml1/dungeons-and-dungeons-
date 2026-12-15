@@ -60,17 +60,23 @@ export function roll(s: GameState): number {
  * factors would round differently on the two sides.
  */
 
-/** Damage spread of one blow, in thousandths: 900..1100. */
-export const variance = (s: GameState) => 900 + Math.floor(roll(s) * 201);
+/** Damage spread of one blow, in thousandths. */
+export const SPREAD_MIN = 900;
+export const SPREAD_MAX = 1100;
+export const variance = (s: GameState) => SPREAD_MIN + Math.floor(roll(s) * (SPREAD_MAX - SPREAD_MIN + 1));
 
-export function computeDamage(s: GameState, atk: number, def: number, mult: number, ignoreDef: boolean, crit: number = SCORE.critChance) {
+/** One blow for a given spread roll: shared by the engine and the player's damage preview. */
+export function blowDamage(atk: number, def: number, mult: number, ignoreDef: boolean, spread: number, crit: boolean): number {
   // Mitigation is 1 - def / (def + 20), written as the fraction 20 / (def + 20).
   const [through, of] = ignoreDef ? [1, 1] : [20, def + 20];
+  const whole = atk * Math.round(mult * 100) * through * spread * (crit ? 3 : 2);
+  return Math.max(1, Math.round(whole / (100 * of * 1000 * 2)));
+}
+
+export function computeDamage(s: GameState, atk: number, def: number, mult: number, ignoreDef: boolean, crit: number = SCORE.critChance) {
   const spread = variance(s);
   const isCrit = roll(s) < crit;
-  const whole = atk * Math.round(mult * 100) * through * spread * (isCrit ? 3 : 2);
-  const amount = Math.max(1, Math.round(whole / (100 * of * 1000 * 2)));
-  return { amount, crit: isCrit };
+  return { amount: blowDamage(atk, def, mult, ignoreDef, spread, isCrit), crit: isCrit };
 }
 
 function award(

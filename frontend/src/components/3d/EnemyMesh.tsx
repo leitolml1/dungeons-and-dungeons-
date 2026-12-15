@@ -8,7 +8,7 @@ import { memo, useRef, type ReactNode, type RefObject } from 'react';
 import * as THREE from 'three';
 import { THEMES } from '../../core/classes';
 import type { ChestState, EnemyKind, EnemyState, ThemeId } from '../../core/types';
-import { tileToWorld } from '../../store/fxStore';
+import { tileToWorld, useHover } from '../../store/fxStore';
 import { Bake, JOINT } from './bake';
 import { HealthBar } from './CharacterMesh';
 import { handleBoardClick } from './interaction';
@@ -155,6 +155,12 @@ function EnemyMeshImpl({ enemy, hidden = false }: { enemy: EnemyState; hidden?: 
             if (hidden) return;
             e.stopPropagation();
             handleBoardClick({ x: enemy.pos.x + h, y: enemy.pos.y + h });
+          }}
+          onPointerMove={(e) => {
+            if (hidden || !enemy.alive) return;
+            // The body stands above the floor: point at its own tile, not the one behind it.
+            e.stopPropagation();
+            useHover.getState().point({ x: enemy.pos.x + h, y: enemy.pos.y + h }, e.nativeEvent.clientX, e.nativeEvent.clientY);
           }}
         >
           <boxGeometry args={[hitW * scale, hitH * scale, hitW * scale]} />

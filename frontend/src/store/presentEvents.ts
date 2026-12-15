@@ -8,7 +8,8 @@ import { playSfx, ABILITY_SFX, type SfxName } from '../audio/sfx';
 import { CLASSES, ENEMIES, ITEMS, THEMES, enemyName, itemName, type ItemCategory } from '../core/classes';
 import { tr } from '../core/i18n';
 import type { GameEvent, GameState, PickupOutcome, ThemeId } from '../core/types';
-import { anim, useFx } from './fxStore';
+import { anim, STEP_MS, useFx } from './fxStore';
+import { timeScale } from './playPrefs';
 
 /** Black-out + title card shown while the party goes downstairs. */
 export interface FloorTransition {
@@ -30,9 +31,6 @@ export interface PresentHooks {
   /** Is this seat played on this machine? (for the "your turn" chime) */
   isLocal: (seat: number) => boolean;
 }
-
-/** Seconds a hero / monster takes per tile walked. */
-const STEP_S = 0.16;
 
 const PICKUP_SFX: Record<PickupOutcome, SfxName> = {
   stored: 'pickup',
@@ -77,12 +75,22 @@ const SALVAGE_REASON: Record<ItemCategory, () => string> = {
   treasure: () => tr('tesoro', 'treasure'),
 };
 
-/** Turns engine events into timed animations, floaters and log lines. */
+/**
+ * Turns engine events into timed animations, floaters and log lines. Returns
+ * how long they take in ms. Beats shrink with the chosen game speed; the
+ * floor title card keeps its length (its fade is timed in CSS).
+ */
 export function presentEvents(prev: GameState, next: GameState, events: GameEvent[], hooks: PresentHooks): number {
   const { say } = hooks;
   const fx = useFx.getState();
   const now = performance.now();
+  const k = timeScale();
+  const stepMs = STEP_MS * k;
   let t = 0;
+  /** Gap before the next beat, in seconds at normal speed. */
+  const wait = (s: number) => {
+    t += s * k;
+  };
   const at = (fn: () => void) => {
     const delay = t * 1000;
     if (delay <= 0) fn();
@@ -93,14 +101,14 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
   for (const e of events) {
     switch (e.kind) {
       case 'move':
-        anim.queueMove(e.who, e.path, now + t * 1000);
-        for (let i = 0; i < e.path.length; i++) playSfx('step', t + i * STEP_S + 0.04);
-        t += e.path.length * STEP_S;
+        anim.queueMove(e.who, e.path, now + t * 1000, false, stepMs);
+        for (let i = 0; i < e.path.length; i++) playSfx('step', t + (i * stepMs) / 1000 + 0.04);
+        t += (e.path.length * stepMs) / 1000;
         break;
       case 'teleport':
         anim.queueMove(e.who, [e.to], now + t * 1000, true);
         at(() => fx.addFx({ kind: 'shadow', pos: e.from, to: e.to }));
-        t += 0.3;
+        wait(0.3);
         break;
       case 'attack': {
         const dir = { x: e.to.x - e.from.x, y: e.to.y - e.from.y };
@@ -110,7 +118,7 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
           playSfx(ranged ? 'bolt' : 'swing');
           if (ranged) fx.addFx({ kind: 'bolt', pos: e.from, to: e.to, color: '#a78bfa' });
         });
-        t += 0.22;
+        wait(0.22);
         break;
       }
       case 'damage':
@@ -124,7 +132,7 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
             big: e.crit,
           });
         });
-        t += 0.12;
+        wait(0.12);
         break;
       case 'heal':
         at(() => {
@@ -148,14 +156,14 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
           playSfx('kill');
           say(tr(`☠ ${nameOf(next, e.by)} derrotó a ${nameOf(prev, e.target)}`, `☠ ${nameOf(next, e.by)} slew ${nameOf(prev, e.target)}`), '#fca5a5');
         });
-        t += 0.15;
+        wait(0.15);
         break;
       case 'chest':
         at(() => {
           fx.addFx({ kind: 'chest', pos: e.pos });
           playSfx('chest');
         });
-        t += 0.2;
+        wait(0.2);
         break;
       case 'pickup': {
         const hero = next.players[e.player];
@@ -177,7 +185,7 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
           playSfx(PICKUP_SFX[e.outcome]);
           say(line, e.outcome === 'relic' ? '#fde68a' : e.outcome === 'equipped' ? '#bae6fd' : '#fcd34d');
         });
-        t += 0.12;
+        wait(0.12);
         break;
       }
       case 'useItem': {
@@ -189,7 +197,7 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
           playSfx(e.item === 'bomb' ? 'bomb' : 'potion');
           say(tr(`${def.icon} ${hero.name} usa ${def.name}`, `${def.icon} ${hero.name} uses ${def.name}`), def.color);
         });
-        t += 0.25;
+        wait(0.25);
         break;
       }
       case 'buff':
@@ -214,7 +222,7 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
           fx.addFloater({ pos: { x: e.pos.x, y: e.pos.y - 0.7 }, text: tr('¡RENACE!', 'REBORN!'), color: '#fb7185', big: true });
           say(tr(`🦅 ${next.players[e.player].name} renace gracias a la Pluma de Fénix`, `🦅 ${next.players[e.player].name} rises again thanks to the Phoenix Feather`), '#fda4af');
         });
-        t += 0.3;
+        wait(0.3);
         break;
       case 'bossSkill': {
         const boss = prev.enemies.find((en) => en.id === e.enemy) ?? next.enemies.find((en) => en.id === e.enemy);
@@ -225,7 +233,7 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
           playSfx('bossSkill');
           if (boss) say(tr(`🌀 ¡${enemyName(boss.kind, boss.role)} usa ${skill ?? 'su habilidad'}!`, `🌀 ${enemyName(boss.kind, boss.role)} uses ${skill ?? 'its ability'}!`), look.color);
         });
-        t += 0.4;
+        wait(0.4);
         break;
       }
       case 'summon':
@@ -240,7 +248,7 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
           playSfx('stairs');
           say(tr(`🪜 ¡La escalera al piso ${next.floor + 2} está abierta! Quien baje primero gana un bonus`, `🪜 The stairs to floor ${next.floor + 2} are open! First one down earns a bonus`), '#fde68a');
         });
-        t += 0.3;
+        wait(0.3);
         break;
       case 'descend': {
         const hero = next.players[e.player];
@@ -294,7 +302,7 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
           playSfx('playerDeath');
           say(tr(`💀 ${next.players[e.player].name} cayó en combate (-200 pts)`, `💀 ${next.players[e.player].name} fell in battle (-200 pts)`), '#f87171');
         });
-        t += 0.3;
+        wait(0.3);
         break;
       case 'respawn': {
         const id = next.players[e.player].id;
@@ -313,7 +321,7 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
           playSfx(ABILITY_SFX[next.players[e.player].classId]);
           say(tr(`✦ ${next.players[e.player].name} usa ${e.name}`, `✦ ${next.players[e.player].name} uses ${e.name}`), pColor(e.player));
         });
-        t += 0.35;
+        wait(0.35);
         break;
       }
       case 'stun':
@@ -323,7 +331,7 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
         });
         break;
       case 'enemyPhase':
-        t += 0.2;
+        wait(0.2);
         break;
       case 'turn':
         at(() => {

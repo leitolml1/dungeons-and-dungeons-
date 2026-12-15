@@ -52,13 +52,38 @@ export const useFx = create<FxState>((set) => ({
 }));
 
 // ---------------------------------------------------------------------------
+// Pointer: the board tile under the mouse (drives path and damage previews)
+// ---------------------------------------------------------------------------
+
+interface HoverState {
+  tile: Vec2 | null;
+  /** Pointer position on screen, for the tooltip. */
+  x: number;
+  y: number;
+  point: (tile: Vec2 | null, x: number, y: number) => void;
+}
+
+export const useHover = create<HoverState>((set) => ({
+  tile: null,
+  x: 0,
+  y: 0,
+  point: (tile, x, y) =>
+    set((s) => ({ tile: s.tile && tile && s.tile.x === tile.x && s.tile.y === tile.y ? s.tile : tile, x, y })),
+}));
+
+// ---------------------------------------------------------------------------
 // Movement / combat animation queues (read every frame by the meshes)
 // ---------------------------------------------------------------------------
+
+/** Milliseconds a hero / monster takes per tile walked, at normal speed. */
+export const STEP_MS = 160;
 
 export interface MoveStep {
   path: Vec2[];
   startAt: number;
   teleport?: boolean;
+  /** Milliseconds per tile for this walk (shorter when the game runs fast). */
+  stepMs: number;
 }
 
 export const anim = {
@@ -66,10 +91,10 @@ export const anim = {
   lunges: new Map<string, { dir: Vec2; at: number }>(),
   hits: new Map<string, number>(),
   deaths: new Map<string, number>(),
-  queueMove(id: string, path: Vec2[], startAt: number, teleport = false) {
+  queueMove(id: string, path: Vec2[], startAt: number, teleport = false, stepMs = STEP_MS) {
     if (!path.length) return;
     const q = this.moves.get(id) ?? [];
-    q.push({ path: path.map((p) => ({ ...p })), startAt, teleport });
+    q.push({ path: path.map((p) => ({ ...p })), startAt, teleport, stepMs });
     this.moves.set(id, q);
   },
   reset() {

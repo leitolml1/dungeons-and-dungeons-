@@ -37,6 +37,7 @@ The submission window opened on **2026-12-14**. This project already existed, so
 * A first-match coach in the HUD, and end-to-end tests that play the game in a real browser, including a staked match on Testnet.
 * Class balance measured over thousands of bot matches (`npm run balance`) and retuned in both engines; the bot also stopped wasting the Bard's ability and thinks about a third faster.
 * The Testnet tokens now renew their own lifetime, plus `npm run ttl:testnet` for the deployed contracts.
+* Previews before every click: the damage a blow will deal, the hero's path, and the tiles the monsters can strike next phase (`core/forecast.ts`). Tests replay thousands of real blows and monster phases against them. Also a ×2 game speed.
 
 ---
 
@@ -63,6 +64,11 @@ npm run dev          # → http://localhost:5173
    * ✦ for your class ability.
 
    Click a potion in your belt to use it (1 AP).
+   Before you click, the board shows what will happen:
+   * resting on a monster shows the damage your blow will do and whether it kills;
+   * resting on a tile draws the path and warns when monsters can reach you there, or when the walk crosses a trap;
+   * **⚠** (or the D key) frames every tile the monsters can strike in their next phase;
+   * **×2** plays every animation, and the bots' turns, at double speed.
 4. At the end the app submits both signed scoreboards and the contract pays the winner in the same call.
    Every transaction links to **stellar.expert**. Press **🔁 Verificar replay** to re-simulate the match from seed + log.
 

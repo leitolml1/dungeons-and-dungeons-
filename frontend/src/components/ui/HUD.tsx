@@ -6,6 +6,7 @@ import { AP_PER_TURN, BELT_SIZE, type GameState, type PlayerState } from '../../
 import { contractUrl, fromUnits, STELLAR, sym, toUnits, txUrl } from '../../stellar/config';
 import { useGameStore, useMyTurn } from '../../store/useGameStore';
 import { LangSwitch } from './LangSwitch';
+import { PlayToggles } from './PlayToggles';
 import { SoundControls } from './SoundControls';
 import { useLang } from './useLang';
 import { canAct } from '../3d/interaction';
@@ -685,6 +686,7 @@ export function HUD() {
       <div className="pointer-events-auto absolute bottom-3 right-3 flex flex-col items-end gap-2">
         <TxPanel />
         <div className="flex items-center gap-2">
+          <PlayToggles />
           <SoundControls />
           <LangSwitch />
         </div>

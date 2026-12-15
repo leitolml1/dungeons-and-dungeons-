@@ -3,6 +3,7 @@ import { createGame } from '../core/combatEngine';
 import { setLang } from '../core/i18n';
 import type { GameEvent, PlayerSetup } from '../core/types';
 import { anim, useFx } from './fxStore';
+import { setPrefs } from './playPrefs';
 import { presentEvents, type PresentHooks } from './presentEvents';
 
 const played: { name: string; delay: number }[] = [];
@@ -58,6 +59,24 @@ describe('presentEvents', () => {
     expect(anim.moves.get('you')).toHaveLength(1);
     expect(played.map((p) => p.name)).toEqual(['step', 'step', 'step']);
     expect(played[2].delay).toBeGreaterThan(played[0].delay);
+  });
+
+  it('halves every beat at double speed, but not the floor title card', () => {
+    const path = [
+      { x: 1, y: 1 },
+      { x: 1, y: 2 },
+    ];
+    setPrefs({ speed: 2 });
+    try {
+      expect(presentEvents(game, game, [{ kind: 'move', who: 'you', path }], hooks())).toBeCloseTo(2 * 80);
+      expect(anim.moves.get('you')?.[0].stepMs).toBe(80);
+      const blow: GameEvent[] = [{ kind: 'attack', attacker: 'you', target: enemy.id, from: at, to: { x: 4, y: 3 } }];
+      expect(presentEvents(game, game, blow, hooks())).toBeCloseTo(110);
+      const down = presentEvents(game, game, [{ kind: 'descend', player: 0, floor: 1, theme: 'moss' }], hooks());
+      expect(down).toBeGreaterThan(1600);
+    } finally {
+      setPrefs({ speed: 1 });
+    }
   });
 
   it('lines up attack → hit → kill and narrates the kill', () => {

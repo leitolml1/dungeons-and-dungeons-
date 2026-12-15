@@ -4,14 +4,15 @@
  * theme palette.
  */
 import { type ThreeEvent, useFrame } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { idx, inBounds } from '../../core/dungeonGen';
 import { BOARD_SIZE, type GameState, type Vec2 } from '../../core/types';
-import { tileToWorld } from '../../store/fxStore';
-import { useGameStore, useMyTurn, useSceneState } from '../../store/useGameStore';
+import { tileToWorld, useHover } from '../../store/fxStore';
+import { useGameStore, useSceneState } from '../../store/useGameStore';
 import { FogOfWar } from './FogOfWar';
-import { computeHighlights, handleBoardClick } from './interaction';
+import { computeHighlights, handleBoardClick, useBoardReady } from './interaction';
+import { PlanLayer } from './PlanLayer';
 import { col, PALETTES, type ScenePalette } from './themes';
 import { visibilityMask } from './visibility';
 import { dummy, FOG_MS, N, noise, noRaycast, tmpColor, WALL_H, ZERO } from './boardShared';
@@ -220,7 +221,8 @@ function Terrain({ g, mask, pal }: { g: GameState; mask: Uint8Array; pal: SceneP
 
 /** One invisible plane catches every click / hover on the board. */
 function PickPlane({ g, mask }: { g: GameState; mask: Uint8Array }) {
-  const [hover, setHover] = useState<Vec2 | null>(null);
+  const hover = useHover((s) => s.tile);
+  const point = useHover((s) => s.point);
   const toTile = (e: ThreeEvent<PointerEvent | MouseEvent>): Vec2 | null => {
     const [ox, , oz] = tileToWorld({ x: 0, y: 0 });
     const x = Math.round(e.point.x - ox);
@@ -240,11 +242,8 @@ function PickPlane({ g, mask }: { g: GameState; mask: Uint8Array }) {
           e.stopPropagation();
           handleBoardClick(tile);
         }}
-        onPointerMove={(e) => {
-          const tile = toTile(e);
-          setHover((h) => (h?.x === tile?.x && h?.y === tile?.y ? h : tile));
-        }}
-        onPointerOut={() => setHover(null)}
+        onPointerMove={(e) => point(toTile(e), e.nativeEvent.clientX, e.nativeEvent.clientY)}
+        onPointerOut={(e) => point(null, e.nativeEvent.clientX, e.nativeEvent.clientY)}
       >
         <planeGeometry args={[BOARD_SIZE, BOARD_SIZE]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -271,20 +270,10 @@ const HL = {
 /** Reachable / attackable tiles of the hero to play: one instanced draw call. */
 function HighlightLayer() {
   const g = useGameStore((s) => s.game);
-  const view = useGameStore((s) => s.view);
   const uiAction = useGameStore((s) => s.uiAction);
-  const animUntil = useGameStore((s) => s.animUntil);
-  const myTurn = useMyTurn();
   const ref = useRef<THREE.InstancedMesh>(null);
-  const [, force] = useState(0);
-  // Re-render once the current animation ends so highlights reappear.
-  useEffect(() => {
-    const wait = animUntil - 150 - performance.now();
-    if (wait <= 0) return;
-    const tm = setTimeout(() => force((n) => n + 1), wait + 20);
-    return () => clearTimeout(tm);
-  }, [animUntil]);
-  const ready = myTurn !== null && !view && performance.now() >= animUntil - 150;
+  // Re-renders once the current animation ends so highlights reappear.
+  const ready = useBoardReady();
   const h = useMemo(() => computeHighlights(g, ready, uiAction === 'ability'), [g, ready, uiAction]);
 
   useLayoutEffect(() => {
@@ -359,6 +348,7 @@ export function BoardTiles() {
       <FogOfWar g={g} mask={mask} />
       <PickPlane g={g} mask={mask} />
       <HighlightLayer />
+      <PlanLayer mask={mask} />
     </group>
   );
 }
