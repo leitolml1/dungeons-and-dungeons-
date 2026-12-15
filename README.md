@@ -39,6 +39,7 @@ The submission window opened on **2026-12-14**. This project already existed, so
 * The Testnet tokens now renew their own lifetime, plus `npm run ttl:testnet` for the deployed contracts.
 * Previews before every click: the damage a blow will deal, the hero's path, and the tiles the monsters can strike next phase (`core/forecast.ts`). Tests replay thousands of real blows and monster phases against them. Also a ×2 game speed.
 * Weight to the hits: hit-stop, camera shake, a low-health heartbeat, slow motion on the Lich King's fall (`store/animClock.ts`). Rivalry call-outs for lead changes, the last rounds and a weakened Lich (`store/rivalry.ts`). All presentation only: the rules and the contracts did not change.
+* A "How to play" guide in the menu: five slides, with looping clips recorded from the real game (`npm run clips` stages each moment with two bots and records the 3D canvas). It opens on the first visit and can be skipped. The in-match coach gained three cards: the monsters' phase and the danger frames, the stairs, and the Lich King.
 
 ---
 
@@ -50,6 +51,8 @@ npm run dev          # → http://localhost:5173
 ```
 
 (Or skip both and use the [live site](https://stellar-dungeon.vercel.app).)
+
+New to the game? The **¿Cómo se juega? / How to play** button in the menu shows the rules in five short clips.
 
 1. Pick **🤖 vs AI Bot** → **⚡ Wallet rápida de Testnet** (a burner Testnet account funded by Friendbot — no extension needed)
    or **🔐 Conectar wallet** (Varial/Freighter, xBull, Albedo… via Stellar Wallets Kit; MetaMask's Stellar connector is Mainnet-only).

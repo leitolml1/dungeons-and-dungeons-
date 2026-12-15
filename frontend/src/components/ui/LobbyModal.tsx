@@ -22,6 +22,7 @@ import { tr } from '../../core/i18n';
 import type { PlayerEntry } from '../../stellar/vaultTypes';
 import { HallOfFame } from './HallOfFame';
 import { OpenRooms } from './OpenRooms';
+import { openGuide } from '../../store/guide';
 import { useGameStore, type Mode } from '../../store/useGameStore';
 import { ClassCrest, CoinStack, MenuBackdrop, ModeIcon, Sigil } from './art';
 import { ClassSelector } from './ClassSelector';
@@ -500,6 +501,12 @@ function MainMenu() {
             <span className="h-1.5 w-1.5 rotate-45 bg-gold-300" /> Stellar Hacks · Full Orbit 2026
           </div>
           <div className="flex items-center gap-2">
+            <button
+              onClick={openGuide}
+              className="rounded-full border border-gold-500/50 bg-gold-500/10 px-3 py-1 text-[11px] font-bold tracking-wider text-gold-100 uppercase transition hover:border-gold-300 hover:bg-gold-500/20"
+            >
+              {tr('¿Cómo se juega?', '? How to play')}
+            </button>
             <SoundControls />
             <LangSwitch />
             <NetworkSwitch />

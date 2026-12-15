@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { useGameAudio } from './audio/useGameAudio';
 import { FloorTransition } from './components/ui/FloorTransition';
+import { HowToPlay } from './components/ui/HowToPlay';
 import { HUD } from './components/ui/HUD';
 import { Tutorial } from './components/ui/Tutorial';
 import { BusyOverlay, LobbyModal } from './components/ui/LobbyModal';
 import { VictoryModal } from './components/ui/VictoryModal';
 import { tr } from './core/i18n';
+import { openGuide, shouldOpenGuide } from './store/guide';
 import { useGameStore } from './store/useGameStore';
 
 const loadScene = () => import('./components/3d/GameScene');
@@ -32,6 +34,10 @@ export default function App() {
     set({ mode: 'p2p' });
     void previewMatch(room);
   }, []);
+  // A first visit opens the "How to play" guide (never over an invite link).
+  useEffect(() => {
+    if (shouldOpenGuide(window.location.search)) openGuide();
+  }, []);
   // Fetch the 3D and blockchain chunks while the player is still picking a hero,
   // so the match (and the first wallet click) open at once.
   useEffect(() => {
@@ -55,6 +61,7 @@ export default function App() {
       <LobbyModal />
       <VictoryModal />
       <BusyOverlay />
+      <HowToPlay />
     </>
   );
 }

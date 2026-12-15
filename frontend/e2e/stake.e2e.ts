@@ -4,13 +4,14 @@
  * only runs when asked: `E2E_CHAIN=1 npm run test:e2e`.
  */
 import { expect, test } from '@playwright/test';
-import { oneFloorRaid, passTurnsUntilOver, watchErrors } from './play';
+import { oneFloorRaid, passTurnsUntilOver, skipGuide, watchErrors } from './play';
 
 test('stakes against the bot and gets the pot settled on-chain', async ({ page }) => {
   test.skip(!process.env.E2E_CHAIN, 'set E2E_CHAIN=1 to play a real Testnet match');
   test.setTimeout(480_000);
   const errors = watchErrors(page);
   await page.goto('/');
+  await skipGuide(page);
   await page.getByRole('button', { name: /vs IA/ }).click();
   await page.getByRole('button', { name: /Wallet rápida/ }).click();
   await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible();

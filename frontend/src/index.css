@@ -513,6 +513,28 @@ body,
   display: none;
 }
 
+/* "How to play" guide: the stakes drift toward the contract and on to the winner */
+.guide-flow {
+  display: inline-block;
+  animation: guide-flow 1.4s ease-in-out infinite;
+}
+@keyframes guide-flow {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: translateX(-3px);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-flow {
+    animation: none;
+  }
+}
+
 .floater {
   font-family: var(--font-display);
   font-weight: 800;

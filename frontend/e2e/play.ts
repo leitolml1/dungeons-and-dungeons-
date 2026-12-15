@@ -1,5 +1,11 @@
 import { expect, type Page } from '@playwright/test';
 
+/** Closes the "How to play" guide a first visit opens. */
+export async function skipGuide(page: Page) {
+  await page.getByRole('button', { name: 'Saltar guía' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
 /** Picks the shortest raid and returns once the menu reflects it. */
 export async function oneFloorRaid(page: Page) {
   await page.getByRole('button', { name: /Criptas Olvidadas/ }).click();

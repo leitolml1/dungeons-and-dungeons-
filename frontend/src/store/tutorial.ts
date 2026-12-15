@@ -4,12 +4,22 @@
  */
 import type { LoggedAction } from '../core/types';
 
-export const STEPS = ['goal', 'move', 'turn', 'fight'] as const;
+export const STEPS = ['goal', 'move', 'turn', 'fight', 'danger', 'stairs', 'lich'] as const;
 export type StepId = (typeof STEPS)[number];
+
+/** What the coach needs to know about the match besides the moves. */
+export interface CoachFacts {
+  /** The danger frames (D / ⚠) are on. */
+  dangerOn: boolean;
+  /** Floor being played, 0-based like the engine's. */
+  floor: number;
+  floors: number;
+  lichDown: boolean;
+}
 
 const SEEN_KEY = 'stellar-dungeon:tutorial';
 
-export function currentStep(log: LoggedAction[], seat: number, read: ReadonlySet<StepId>): StepId | null {
+export function currentStep(log: LoggedAction[], seat: number, read: ReadonlySet<StepId>, facts: CoachFacts): StepId | null {
   const mine = log.filter((l) => l.p === seat).map((l) => l.a.type);
   const myFirst = log.findIndex((l) => l.p === seat);
   const done: Record<StepId, boolean> = {
@@ -18,6 +28,10 @@ export function currentStep(log: LoggedAction[], seat: number, read: ReadonlySet
     // Passing the turn, or someone else playing after us.
     turn: mine.includes('end') || (myFirst >= 0 && log.slice(myFirst).some((l) => l.p !== seat)),
     fight: mine.some((type) => type === 'attack' || type === 'open' || type === 'ability' || type === 'use'),
+    danger: facts.dangerOn,
+    // A one-floor raid has no stairs.
+    stairs: facts.floors <= 1 || facts.floor > 0,
+    lich: facts.lichDown,
   };
   return STEPS.find((step) => !read.has(step) && !done[step]) ?? null;
 }

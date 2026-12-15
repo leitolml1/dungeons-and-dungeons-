@@ -21,6 +21,7 @@
     "bot": "npm --workspace frontend exec -- tsx ../scripts/run-bot-match.ts",
     "balance": "npm --workspace frontend exec -- tsx ../scripts/balance.ts",
     "engine:fixtures": "npm --workspace frontend exec -- tsx ../scripts/gen-engine-fixtures.ts",
+    "clips": "npm --workspace frontend exec -- tsx ../scripts/record-guide-clips.ts",
     "deploy:mainnet": "bash scripts/deploy-mainnet.sh"
   }
 }
