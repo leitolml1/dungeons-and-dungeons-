@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { animNow } from '../../store/animClock';
 import { tileToWorld, useFx, type Fx } from '../../store/fxStore';
 
 const hdr = (hex: string, k = 2.5) => new THREE.Color(hex).multiplyScalar(k);
@@ -40,7 +41,7 @@ function Ring({ fx, radius, color, rings = 1 }: { fx: Fx; radius: number; color:
   );
   useEffect(() => () => mats.forEach((m) => m.dispose()), [mats]);
   useFrame(() => {
-    const t = (performance.now() - fx.born) / 700;
+    const t = (animNow() - fx.born) / 700;
     if (!group.current) return;
     group.current.children.forEach((c, i) => {
       const local = Math.max(0, Math.min(1, t - i * 0.18));
@@ -66,7 +67,7 @@ function Projectile({ fx, color, size }: { fx: Fx; color: string; size: number }
   const from = useMemo(() => new THREE.Vector3(...tileToWorld(fx.pos, 0.8)), [fx.pos]);
   const to = useMemo(() => new THREE.Vector3(...tileToWorld(fx.to ?? fx.pos, 0.7)), [fx.to, fx.pos]);
   useFrame(() => {
-    const t = (performance.now() - fx.born) / 320;
+    const t = (animNow() - fx.born) / 320;
     if (!ref.current) return;
     if (t <= 1) {
       ref.current.position.lerpVectors(from, to, t);
@@ -95,7 +96,7 @@ function Burst({ fx, color, count, up, spread, size = 0.06 }: { fx: Fx; color: s
     [count, up, spread],
   );
   useFrame(() => {
-    const t = Math.min(1, (performance.now() - fx.born) / 900);
+    const t = Math.min(1, (animNow() - fx.born) / 900);
     group.current?.children.forEach((c, i) => {
       c.position.copy(dirs[i]).multiplyScalar(t);
       c.position.y -= t * t * 0.3;
@@ -116,7 +117,7 @@ function Pillar({ fx, color, height = 1 }: { fx: Fx; color: string; height?: num
   const ref = useRef<THREE.Mesh>(null);
   const mat = useFxMaterial(color, 2.5, true);
   useFrame(() => {
-    const t = Math.min(1, (performance.now() - fx.born) / 1100);
+    const t = Math.min(1, (animNow() - fx.born) / 1100);
     if (!ref.current) return;
     ref.current.scale.set(1 - t * 0.5, (0.2 + t * 1.5) * height, 1 - t * 0.5);
     mat.opacity = (1 - t) * 0.7;

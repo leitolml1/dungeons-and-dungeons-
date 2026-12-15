@@ -1,7 +1,7 @@
 /**
- * Play preferences (game speed, danger overlay), persisted in localStorage.
- * Presentation only: the speed shortens animations and the bots' pause, never
- * the rules, so every client of a match may pick its own.
+ * Play preferences (game speed, danger overlay, screen motion), persisted in
+ * localStorage. Presentation only: the speed shortens animations and the bots'
+ * pause, never the rules, so every client of a match may pick its own.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -11,9 +11,14 @@ export interface PlayPrefs {
   speed: GameSpeed;
   /** Show every tile the monsters can strike next phase. */
   danger: boolean;
+  /** Camera shake, screen flashes and pulsing warnings on big moments. */
+  motion: boolean;
 }
 
-export const DEFAULT_PREFS: PlayPrefs = { speed: 1, danger: false };
+/** Screen motion starts off when the system asks for reduced motion. */
+const systemAsksCalm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export const DEFAULT_PREFS: PlayPrefs = { speed: 1, danger: false, motion: !systemAsksCalm() };
 const KEY = 'stellar-dungeon:play';
 
 /** Accepts anything (stored JSON may be stale or hand-edited) and returns valid prefs. */
@@ -22,6 +27,7 @@ export function sanitizePrefs(raw: unknown): PlayPrefs {
   return {
     speed: r.speed === 2 ? 2 : 1,
     danger: typeof r.danger === 'boolean' ? r.danger : DEFAULT_PREFS.danger,
+    motion: typeof r.motion === 'boolean' ? r.motion : DEFAULT_PREFS.motion,
   };
 }
 
@@ -44,7 +50,7 @@ export const timeScale = (): number => 1 / current.speed;
 
 export function setPrefs(patch: Partial<PlayPrefs>): void {
   const next = sanitizePrefs({ ...current, ...patch });
-  if (next.speed === current.speed && next.danger === current.danger) return;
+  if ((Object.keys(next) as (keyof PlayPrefs)[]).every((k) => next[k] === current[k])) return;
   current = next;
   try {
     globalThis.localStorage?.setItem(KEY, JSON.stringify(current));
@@ -56,6 +62,7 @@ export function setPrefs(patch: Partial<PlayPrefs>): void {
 
 export const toggleSpeed = (): void => setPrefs({ speed: current.speed === 2 ? 1 : 2 });
 export const toggleDanger = (): void => setPrefs({ danger: !current.danger });
+export const toggleMotion = (): void => setPrefs({ motion: !current.motion });
 
 export function subscribePrefs(fn: () => void): () => void {
   listeners.add(fn);

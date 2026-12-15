@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGame } from '../core/combatEngine';
 import { setLang } from '../core/i18n';
 import type { GameEvent, PlayerSetup } from '../core/types';
-import { anim, useFx } from './fxStore';
+import { animRate } from './animClock';
+import { anim, lowHealthLevel, shake, useFlash, useFx } from './fxStore';
 import { setPrefs } from './playPrefs';
-import { presentEvents, type PresentHooks } from './presentEvents';
+import { FINALE, heroKick, presentEvents, type PresentHooks } from './presentEvents';
 
 const played: { name: string; delay: number }[] = [];
 vi.mock('../audio/sfx', () => ({
@@ -130,11 +131,56 @@ describe('presentEvents', () => {
     expect(names()).toEqual(['pickup', 'salvage', 'frozen', 'abilityMage', 'bossDown']);
   });
 
+  it('freezes the board for a moment and shakes the camera on a critical hit', () => {
+    presentEvents(game, game, [{ kind: 'damage', target: enemy.id, amount: 30, crit: false, source: 'you', pos: at }], hooks());
+    expect(animRate()).toBe(1);
+    expect(shake.level()).toBe(0);
+    presentEvents(game, game, [{ kind: 'damage', target: enemy.id, amount: 30, crit: true, source: 'you', pos: at }], hooks());
+    expect(animRate()).toBe(0);
+    expect(shake.level()).toBeGreaterThan(0.4);
+  });
+
+  it('shakes harder the bigger the bite out of one of our heroes, and not for rivals', () => {
+    expect(heroKick(60, 120)).toBeGreaterThan(heroKick(10, 120));
+    expect(heroKick(500, 120)).toBeLessThanOrEqual(0.9);
+    const hit = (target: string) => presentEvents(game, game, [{ kind: 'damage', target, amount: 40, crit: false, source: enemy.id, pos: at }], hooks([0]));
+    hit('bot');
+    expect(shake.level()).toBe(0);
+    hit('you');
+    expect(shake.level()).toBeCloseTo(heroKick(40, game.players[0].maxHp), 1);
+  });
+
+  it('plays the fall of the Lich King in slow motion and holds the finale for it', () => {
+    const raid = createGame('424242', setups, 1);
+    const lich = raid.enemies.find((e) => e.kind === 'lich' && e.role === 'guardian');
+    expect(lich).toBeDefined();
+    const end = (target: string): GameEvent[] => [
+      { kind: 'kill', target, by: 'you', pos: at },
+      { kind: 'gameOver', reason: 'boss' },
+    ];
+    const plain = presentEvents(raid, raid, end(raid.enemies.find((e) => e.role === 'normal')?.id ?? ''), hooks());
+    expect(animRate()).toBe(1);
+    const finale = presentEvents(raid, raid, end(lich?.id ?? ''), hooks());
+    expect(animRate()).toBe(FINALE.rate);
+    expect(finale - plain).toBeCloseTo(FINALE.hold * 1000);
+    expect(useFlash.getState().flash?.color).toBe('#fde68a');
+  });
+
   it('narrates in the active language', () => {
     setLang('en');
     const h = hooks();
     presentEvents(game, game, [{ kind: 'gameOver', reason: 'rounds' }], h);
     expect(h.said).toEqual(['⌛ Out of rounds']);
     expect(names()).toEqual(['outOfRounds']);
+  });
+});
+
+describe('low health warning', () => {
+  it('starts under 30 % of max HP and grows as HP runs out', () => {
+    expect(lowHealthLevel(31, 100)).toBe(0);
+    expect(lowHealthLevel(30, 100)).toBeCloseTo(0.4);
+    expect(lowHealthLevel(10, 100)).toBeGreaterThan(lowHealthLevel(20, 100));
+    expect(lowHealthLevel(1, 100)).toBeLessThanOrEqual(1);
+    expect(lowHealthLevel(0, 100)).toBe(0);
   });
 });

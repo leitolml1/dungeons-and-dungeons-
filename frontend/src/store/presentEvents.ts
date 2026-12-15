@@ -8,7 +8,8 @@ import { playSfx, ABILITY_SFX, type SfxName } from '../audio/sfx';
 import { CLASSES, ENEMIES, ITEMS, THEMES, enemyName, itemName, type ItemCategory } from '../core/classes';
 import { tr } from '../core/i18n';
 import type { GameEvent, GameState, PickupOutcome, ThemeId } from '../core/types';
-import { anim, STEP_MS, useFx } from './fxStore';
+import { animNow, timeWarp } from './animClock';
+import { anim, shake, STEP_MS, useFlash, useFx } from './fxStore';
 import { timeScale } from './playPrefs';
 
 /** Black-out + title card shown while the party goes downstairs. */
@@ -66,6 +67,32 @@ const SKILL_FX = {
   slam: { fx: 'slam', color: '#a855f7' },
 } as const;
 
+/** How hard a blow lands: ms the board freezes (hit-stop) and the camera kick, 0..1. */
+interface Impact {
+  stop: number;
+  kick: number;
+}
+
+export const IMPACT = {
+  crit: { stop: 60, kick: 0.45 },
+  champion: { stop: 80, kick: 0.55 },
+  guardian: { stop: 120, kick: 0.85 },
+  bossSkill: { stop: 0, kick: 0.7 },
+  bomb: { stop: 0, kick: 0.6 },
+  heroDown: { stop: 90, kick: 0.8 },
+} satisfies Record<string, Impact>;
+
+/** The Lich King's fall: animations at `rate` for `ms`, and `hold` s more before the finale. */
+export const FINALE = { rate: 0.25, ms: 1400, hold: 1.2 };
+
+/** Camera kick when one of our heroes is struck: the bigger the bite of its HP, the harder. */
+export const heroKick = (amount: number, maxHp: number) => Math.min(0.9, 0.25 + (1.5 * amount) / maxHp);
+
+function land(i: Impact) {
+  if (i.stop) timeWarp(0, i.stop);
+  shake.kick(i.kick);
+}
+
 /** Why an item was turned into points instead of kept (combat log). */
 const SALVAGE_REASON: Record<ItemCategory, () => string> = {
   consumable: () => tr('cinturón lleno', 'belt full'),
@@ -83,7 +110,8 @@ const SALVAGE_REASON: Record<ItemCategory, () => string> = {
 export function presentEvents(prev: GameState, next: GameState, events: GameEvent[], hooks: PresentHooks): number {
   const { say } = hooks;
   const fx = useFx.getState();
-  const now = performance.now();
+  // Walks are stamped on the animation clock, which a hit-stop can hold back.
+  const now = animNow();
   const k = timeScale();
   const stepMs = STEP_MS * k;
   let t = 0;
@@ -114,16 +142,18 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
         const dir = { x: e.to.x - e.from.x, y: e.to.y - e.from.y };
         const ranged = Math.abs(dir.x) + Math.abs(dir.y) > 1.6;
         at(() => {
-          anim.lunges.set(e.attacker, { dir, at: performance.now() });
+          anim.lunges.set(e.attacker, { dir, at: animNow() });
           playSfx(ranged ? 'bolt' : 'swing');
           if (ranged) fx.addFx({ kind: 'bolt', pos: e.from, to: e.to, color: '#a78bfa' });
         });
         wait(0.22);
         break;
       }
-      case 'damage':
+      case 'damage': {
+        const hero = next.players.find((pl) => pl.id === e.target);
+        const ours = !!hero && hooks.isLocal(hero.idx);
         at(() => {
-          anim.hits.set(e.target, performance.now());
+          anim.hits.set(e.target, animNow());
           playSfx(e.crit ? 'crit' : 'hit');
           fx.addFloater({
             pos: e.pos,
@@ -131,9 +161,12 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
             color: e.crit ? '#fde047' : '#f87171',
             big: e.crit,
           });
+          if (e.crit) land(IMPACT.crit);
+          if (ours && hero) shake.kick(heroKick(e.amount, hero.maxHp));
         });
         wait(0.12);
         break;
+      }
       case 'heal':
         at(() => {
           fx.addFloater({ pos: e.pos, text: `+${e.amount} HP`, color: '#4ade80' });
@@ -149,15 +182,30 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
           }),
         );
         break;
-      case 'kill':
+      case 'kill': {
+        const victim = prev.enemies.find((en) => en.id === e.target);
+        const lichFalls = victim?.kind === 'lich' && victim.role === 'guardian';
         at(() => {
-          anim.deaths.set(e.target, performance.now());
+          anim.deaths.set(e.target, animNow());
           fx.addFx({ kind: 'death', pos: e.pos });
           playSfx('kill');
           say(tr(`☠ ${nameOf(next, e.by)} derrotó a ${nameOf(prev, e.target)}`, `☠ ${nameOf(next, e.by)} slew ${nameOf(prev, e.target)}`), '#fca5a5');
+          if (lichFalls) {
+            timeWarp(FINALE.rate, FINALE.ms);
+            shake.kick(1);
+            useFlash.getState().fire('#fde68a', 0.55);
+          } else if (victim?.role === 'guardian') {
+            land(IMPACT.guardian);
+            useFlash.getState().fire('#f8fafc', 0.18);
+          } else if (victim?.role === 'champion') {
+            land(IMPACT.champion);
+          }
         });
         wait(0.15);
+        // Let the slow motion play out before the finale.
+        if (lichFalls) t += FINALE.hold;
         break;
+      }
       case 'chest':
         at(() => {
           fx.addFx({ kind: 'chest', pos: e.pos });
@@ -192,8 +240,10 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
         const hero = next.players[e.player];
         const def = ITEMS[e.item];
         at(() => {
-          if (e.item === 'bomb') fx.addFx({ kind: 'slam', pos: e.pos, color: '#c084fc' });
-          else fx.addFx({ kind: 'pickup', pos: e.pos, color: def.color });
+          if (e.item === 'bomb') {
+            fx.addFx({ kind: 'slam', pos: e.pos, color: '#c084fc' });
+            land(IMPACT.bomb);
+          } else fx.addFx({ kind: 'pickup', pos: e.pos, color: def.color });
           playSfx(e.item === 'bomb' ? 'bomb' : 'potion');
           say(tr(`${def.icon} ${hero.name} usa ${def.name}`, `${def.icon} ${hero.name} uses ${def.name}`), def.color);
         });
@@ -231,6 +281,7 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
         at(() => {
           fx.addFx({ kind: look.fx, pos: e.pos, color: look.color, radius: e.radius });
           playSfx('bossSkill');
+          land(IMPACT.bossSkill);
           if (boss) say(tr(`🌀 ¡${enemyName(boss.kind, boss.role)} usa ${skill ?? 'su habilidad'}!`, `🌀 ${enemyName(boss.kind, boss.role)} uses ${skill ?? 'its ability'}!`), look.color);
         });
         wait(0.4);
@@ -298,7 +349,11 @@ export function presentEvents(prev: GameState, next: GameState, events: GameEven
         break;
       case 'death':
         at(() => {
-          anim.deaths.set(next.players[e.player].id, performance.now());
+          anim.deaths.set(next.players[e.player].id, animNow());
+          if (hooks.isLocal(e.player)) {
+            land(IMPACT.heroDown);
+            useFlash.getState().fire('#7f1d1d', 0.4);
+          }
           playSfx('playerDeath');
           say(tr(`💀 ${next.players[e.player].name} cayó en combate (-200 pts)`, `💀 ${next.players[e.player].name} fell in battle (-200 pts)`), '#f87171');
         });

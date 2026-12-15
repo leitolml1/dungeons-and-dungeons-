@@ -34,6 +34,7 @@ import type { WalletSigner } from '../stellar/wallet';
 import { anim } from './fxStore';
 import { timeScale } from './playPrefs';
 import { presentEvents, TITLE_CARD, type FloorTransition, type PresentHooks } from './presentEvents';
+import { rivalryFeed } from './rivalryFeed';
 
 export type { FloorTransition } from './presentEvents';
 
@@ -214,6 +215,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
   function beginGame(seed: string, setups: PlayerSetup[], localSeats: number[], botSeats: number[], floors: number) {
     anim.reset();
+    rivalryFeed.reset();
     const game = createGame(seed, setups, floors);
     set({
       screen: 'game',
@@ -730,6 +732,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         throw e;
       }
       const duration = presentEvents(g, res.state, res.events, presentHooks);
+      rivalryFeed.track(g, res.state, presentHooks.isLocal, duration, say);
       set({
         game: res.state,
         ...(res.before ? { view: res.before } : {}),
@@ -801,6 +804,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       matchSeals = null;
       get().room?.close();
       anim.reset();
+      rivalryFeed.reset();
       set({
         screen: 'menu',
         game: null,

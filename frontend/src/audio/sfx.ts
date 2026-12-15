@@ -154,6 +154,29 @@ const RECIPES = {
   },
   defeat: (g, t) => arpeggio(g, t, [67, 65, 63, 60], 0.28, 0.8, 0.08, 'triangle'),
   payout: (g, t) => coins(g, t, 14, 1.1),
+  // Low health: a soft lub-dub under the music.
+  heartbeat: (g, t) => {
+    tone(g, t, { freq: 64, to: 44, dur: 0.16, gain: 0.3 });
+    noise(g, t, { dur: 0.08, gain: 0.08, filter: { type: 'lowpass', freq: 200 } });
+    tone(g, t, { freq: 56, to: 40, dur: 0.2, gain: 0.22, at: 0.19 });
+  },
+  // Rivalry call-outs.
+  leadGain: (g, t) => {
+    arpeggio(g, t, [72, 79, 84], 0.07, 0.35, 0.06);
+    coins(g, t + 0.14, 3, 0.15);
+  },
+  leadLost: (g, t) => {
+    tone(g, t, { freq: midiHz(64), to: midiHz(61), dur: 0.3, gain: 0.07, type: 'triangle' });
+    tone(g, t, { freq: midiHz(57), dur: 0.5, gain: 0.07, type: 'triangle', at: 0.18 });
+  },
+  lastRounds: (g, t) => {
+    bell(g, t, midiHz(69), 0.07, 1.2);
+    bell(g, t + 0.3, midiHz(69), 0.05, 1.2);
+  },
+  lichWeak: (g, t) => {
+    bell(g, t, midiHz(45), 0.1, 2.2);
+    tone(g, t, { freq: 98, to: 82, dur: 1.2, gain: 0.08, type: 'sawtooth', attack: 0.2, filter: { type: 'lowpass', freq: 500 } });
+  },
 } satisfies Record<string, Recipe>;
 
 export type SfxName = keyof typeof RECIPES;

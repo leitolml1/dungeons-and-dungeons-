@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import * as THREE from 'three';
 import type { Vec2 } from '../../core/types';
+import { animNow, animRate } from '../../store/animClock';
 import { anim, tileToWorld, type MoveStep } from '../../store/fxStore';
 
 const LUNGE_MS = 260;
@@ -38,12 +39,13 @@ export function useEntityMotion(id: string, target: Vec2, offset: Vec2 = { x: 0,
   useFrame((_, delta) => {
     const g = group.current;
     if (!g) return;
-    const now = performance.now();
+    // Animation time: it stops in a hit-stop and crawls in slow motion.
+    const now = animNow();
     const f = frame.current;
     f.hop = 0;
     f.walking = false;
     f.lunge = 0;
-    f.time += delta;
+    f.time += delta * animRate();
     const toWorld = (p: Vec2) => tmp.current.set(...tileToWorld({ x: p.x + offset.x, y: p.y + offset.y }));
 
     const q = anim.moves.get(id);

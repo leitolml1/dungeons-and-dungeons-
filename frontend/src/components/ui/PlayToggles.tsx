@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { tr } from '../../core/i18n';
-import { toggleDanger, toggleSpeed, usePlayPrefs } from '../../store/playPrefs';
+import { toggleDanger, toggleMotion, toggleSpeed, usePlayPrefs } from '../../store/playPrefs';
 import { useLang } from './useLang';
 
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
@@ -21,10 +21,13 @@ function Toggle({ on, label, onClick, children }: { on: boolean; label: string; 
   );
 }
 
-/** Game speed (×2 shortens every animation and the bots' pause) and the danger overlay (also the D key). */
+/**
+ * Danger overlay (also the D key), screen motion (shake, flashes, pulses) and
+ * game speed (×2 shortens every animation and the bots' pause).
+ */
 export function PlayToggles() {
   useLang();
-  const { speed, danger } = usePlayPrefs();
+  const { speed, danger, motion } = usePlayPrefs();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -33,6 +36,10 @@ export function PlayToggles() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // CSS reads this class to stop flashes and pulsing warnings.
+  useEffect(() => {
+    document.documentElement.classList.toggle('calm-motion', !motion);
+  }, [motion]);
   return (
     <div className="flex items-center gap-2">
       <Toggle
@@ -41,6 +48,13 @@ export function PlayToggles() {
         label={danger ? tr('Ocultar zonas de peligro (D)', 'Hide danger zones (D)') : tr('Ver dónde pueden pegarte los monstruos (D)', 'Show where the monsters can hit you (D)')}
       >
         <span className={danger ? 'text-rose-300' : ''}>⚠</span>
+      </Toggle>
+      <Toggle
+        on={motion}
+        onClick={toggleMotion}
+        label={motion ? tr('Quitar el temblor de cámara y los destellos', 'Turn off camera shake and flashes') : tr('Temblor de cámara y destellos en los golpes fuertes', 'Camera shake and flashes on big hits')}
+      >
+        <span className={motion ? '' : 'opacity-50 grayscale'}>💥</span>
       </Toggle>
       <Toggle
         on={speed === 2}

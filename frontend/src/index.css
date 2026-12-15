@@ -436,6 +436,83 @@ body,
   animation: pulse-ring 1.6s ease-out infinite;
 }
 
+/* Low health: red screen edges that pulse with each heartbeat (see ScreenFx.tsx) */
+.low-hp {
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(170, 12, 24, 0.5) 70%, rgba(95, 0, 10, 0.95) 100%);
+  opacity: calc(var(--hp-level) * 0.7);
+  animation: low-hp 0.9s ease-out;
+}
+@keyframes low-hp {
+  0% {
+    opacity: calc(var(--hp-level) * 0.7);
+  }
+  10% {
+    opacity: var(--hp-level);
+  }
+  22% {
+    opacity: calc(var(--hp-level) * 0.72);
+  }
+  34% {
+    opacity: calc(var(--hp-level) * 0.92);
+  }
+  100% {
+    opacity: calc(var(--hp-level) * 0.7);
+  }
+}
+.screen-flash {
+  opacity: 0;
+  animation: screen-flash 0.7s ease-out forwards;
+}
+@keyframes screen-flash {
+  0% {
+    opacity: var(--flash);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Rivalry call-outs under the top banner (see RivalryAlert in HUD) */
+.rival-alert {
+  animation: rival-alert 3.2s cubic-bezier(0.2, 0.9, 0.25, 1.1) forwards;
+}
+@keyframes rival-alert {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.9);
+  }
+  10% {
+    opacity: 1;
+    transform: none;
+  }
+  85% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.round-urgent {
+  animation: round-urgent 1s ease-in-out infinite;
+}
+@keyframes round-urgent {
+  50% {
+    color: #fca5a5;
+    text-shadow: 0 0 12px #ef4444;
+  }
+}
+
+/* Screen motion turned off (the 💥 toggle; it starts off when the system asks for reduced motion) */
+.calm-motion .low-hp,
+.calm-motion .round-urgent {
+  animation: none;
+}
+.calm-motion .screen-flash {
+  display: none;
+}
+
 .floater {
   font-family: var(--font-display);
   font-weight: 800;

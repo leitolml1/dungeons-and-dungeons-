@@ -4,9 +4,11 @@ import { armorName, CLASSES, enemyName, ENEMIES, ITEMS, SCORE, THEMES, TIER_COLO
 import { abilityOptions, effAtk, effDef } from '../../core/combatEngine';
 import { AP_PER_TURN, BELT_SIZE, type GameState, type PlayerState } from '../../core/types';
 import { contractUrl, fromUnits, STELLAR, sym, toUnits, txUrl } from '../../stellar/config';
+import { ROUND_CALLS } from '../../store/rivalry';
 import { useGameStore, useMyTurn } from '../../store/useGameStore';
 import { LangSwitch } from './LangSwitch';
 import { PlayToggles } from './PlayToggles';
+import { RivalryAlert } from './RivalryAlert';
 import { SoundControls } from './SoundControls';
 import { useLang } from './useLang';
 import { canAct } from '../3d/interaction';
@@ -396,6 +398,8 @@ function TopBanner({ g, pool }: { g: GameState; pool: string | null }) {
   const myTurn = useMyTurn();
   const theme = THEMES[g.map.theme];
   const current = g.players[g.current];
+  // The last rounds pulse red: the match ends on the round limit too.
+  const finalRounds = g.phase === 'playing' && g.maxRounds - g.round < Math.max(...ROUND_CALLS);
   return (
     <div className="panel panel-ornate flex items-stretch divide-x divide-gold-700/25 py-1.5">
       <Cell label={tr('Piso', 'Floor')}>
@@ -422,7 +426,7 @@ function TopBanner({ g, pool }: { g: GameState; pool: string | null }) {
         </div>
       </Cell>
       <Cell label={tr('Ronda', 'Round')}>
-        <span className="font-display text-xl leading-none font-black text-gold-50">
+        <span className={`font-display text-xl leading-none font-black ${finalRounds ? 'round-urgent text-orange-200' : 'text-gold-50'}`}>
           {Math.min(g.round, g.maxRounds)}
           <span className="text-sm text-slate-500">/{g.maxRounds}</span>
         </span>
@@ -670,6 +674,7 @@ export function HUD() {
           <TopBanner g={game} pool={pool} />
         </div>
         <BossBar g={game} />
+        <RivalryAlert />
       </div>
 
       <div className="pointer-events-auto absolute left-3 top-3">{me && <HeroFrame p={me} />}</div>

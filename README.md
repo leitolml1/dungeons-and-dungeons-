@@ -38,6 +38,7 @@ The submission window opened on **2026-12-14**. This project already existed, so
 * Class balance measured over thousands of bot matches (`npm run balance`) and retuned in both engines; the bot also stopped wasting the Bard's ability and thinks about a third faster.
 * The Testnet tokens now renew their own lifetime, plus `npm run ttl:testnet` for the deployed contracts.
 * Previews before every click: the damage a blow will deal, the hero's path, and the tiles the monsters can strike next phase (`core/forecast.ts`). Tests replay thousands of real blows and monster phases against them. Also a ×2 game speed.
+* Weight to the hits: hit-stop, camera shake, a low-health heartbeat, slow motion on the Lich King's fall (`store/animClock.ts`). Rivalry call-outs for lead changes, the last rounds and a weakened Lich (`store/rivalry.ts`). All presentation only: the rules and the contracts did not change.
 
 ---
 
@@ -68,7 +69,11 @@ npm run dev          # → http://localhost:5173
    * resting on a monster shows the damage your blow will do and whether it kills;
    * resting on a tile draws the path and warns when monsters can reach you there, or when the walk crosses a trap;
    * **⚠** (or the D key) frames every tile the monsters can strike in their next phase;
+   * **💥** turns camera shake and flashes on or off (it starts off when your system asks for reduced motion);
    * **×2** plays every animation, and the bots' turns, at double speed.
+
+   Big hits freeze the board for a split second and shake the camera. The screen edges turn red, with a heartbeat, when your hero is low. The Lich King falls in slow motion.
+   A banner calls out who takes the lead, the last rounds, and when the Lich is weak enough to finish.
 4. At the end the app submits both signed scoreboards and the contract pays the winner in the same call.
    Every transaction links to **stellar.expert**. Press **🔁 Verificar replay** to re-simulate the match from seed + log.
 

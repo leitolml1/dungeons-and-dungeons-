@@ -12,6 +12,7 @@ import { BOARD_CENTER, BOARD_SIZE } from '../../core/types';
 import { tileToWorld } from '../../store/fxStore';
 import { useGameStore, useSceneState } from '../../store/useGameStore';
 import { BoardTiles } from './BoardTiles';
+import { CameraShake } from './CameraShake';
 import { CharacterMesh } from './CharacterMesh';
 import { Effects } from './Effects';
 import { ChestMesh, EnemyMesh } from './EnemyMesh';
@@ -231,6 +232,7 @@ export function DungeonScene() {
       <ShadowThrottle />
       <DevProbe />
       <CameraRig />
+      <CameraShake />
       <OverlayProjector />
       <OrbitControls
         makeDefault
