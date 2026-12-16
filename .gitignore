@@ -18,3 +18,7 @@ video/public/shots/
 video/public/voice/
 video/public/music.mp3
 video/out/
+
+# Blender model previews and gallery snapshots (npm run models -- --preview, /?gallery)
+art/previews/
+__pycache__/

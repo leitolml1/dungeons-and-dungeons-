@@ -1,11 +1,11 @@
 import { Billboard } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { memo, useMemo, useRef, type RefObject } from 'react';
+import { memo, Suspense, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { CLASSES, TIER_COLOR } from '../../core/classes';
 import type { ClassId, PlayerState } from '../../core/types';
 import { Bake, JOINT } from './bake';
-import { OptionalModel } from './ModelLoader';
+import { ModelOr } from './ModelLoader';
 import { useOverlayAnchor } from './overlay';
 import { Limb, swing, useHitFlash } from './rig';
 import { useEntityMotion, type MotionFrame } from './useEntityMotion';
@@ -181,6 +181,9 @@ function HeroBody({ classId, frame, weapon, armor }: { classId: ClassId; frame: 
   const c = CLASSES[classId];
   const rig = useRig();
   useHeroAnimation(rig, frame, classId);
+  const { lLeg, rLeg, lArm, rArm, torso, head, cape } = rig;
+  const joints = useMemo(() => ({ lLeg, rLeg, lArm, rArm, torso, head, cape }), [lLeg, rLeg, lArm, rArm, torso, head, cape]);
+  const variants = useMemo(() => ({ weapon, offhand: weapon, armor }), [weapon, armor]);
   const look = LOOK[classId];
   // the bright UI colour, dimmed and desaturated into worn cloth
   const cloth = useMemo(() => new THREE.Color(c.color).lerp(new THREE.Color('#2a2622'), 0.55), [c.color]);
@@ -189,101 +192,106 @@ function HeroBody({ classId, frame, weapon, armor }: { classId: ClassId; frame: 
 
   return (
     <group>
-      {/* legs + boots */}
-      {(['lLeg', 'rLeg'] as const).map((k, i) => (
-        <group key={k} ref={rig[k]} userData={JOINT} position={[i ? 0.085 : -0.085, 0.38, 0]}>
-          <Limb r={0.064} len={0.27} color={look.pants} rough={0.6} metal={plate ? 0.5 : 0} />
-          <Ball r={0.08} at={[0, -0.3, 0.03]} scale={[1, 0.72, 1.4]} color={look.boots} rough={0.5} metal={plate ? 0.5 : 0} cast />
-          <mesh position={[0, -0.2, 0]}>
-            <cylinderGeometry args={[0.078, 0.07, 0.12, 14]} />
-            <meshStandardMaterial color={look.boots} roughness={0.5} metalness={plate ? 0.5 : 0} />
-          </mesh>
-          {plate && <Ball r={0.05} at={[0, -0.12, 0.05]} scale={[1, 0.8, 0.7]} color={look.tunic} metal={0.55} rough={0.35} seg={12} />}
-        </group>
-      ))}
-
-      <group ref={rig.torso} userData={JOINT} position={[0, 0.38, 0]}>
-        {/* torso (broad shoulders, narrow waist) + skirt */}
-        <mesh position={[0, 0.25, 0]} castShadow>
-          <cylinderGeometry args={[0.2, 0.155, 0.3, 24]} />
-          <meshStandardMaterial color={look.tunic} roughness={plate ? 0.35 : 0.7} metalness={plate ? 0.55 : 0} />
-        </mesh>
-        <Ball r={0.2} at={[0, 0.4, 0]} scale={[1, 0.42, 0.85]} color={look.tunic} rough={plate ? 0.35 : 0.7} metal={plate ? 0.55 : 0} />
-        <mesh position={[0, 0.02, 0]} castShadow>
-          <cylinderGeometry args={[0.16, 0.235, 0.18, 24]} />
-          <meshStandardMaterial color={plate ? look.pants : look.tunic} roughness={0.7} metalness={plate ? 0.4 : 0} />
-        </mesh>
-        <mesh position={[0, 0.1, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.162, 0.026, 8, 28]} />
-          <meshStandardMaterial color="#3b2a1c" roughness={0.6} />
-        </mesh>
-        <Ball r={0.032} at={[0, 0.1, 0.18]} scale={[1.2, 1, 0.5]} color="#8a7650" metal={0.6} rough={0.35} seg={12} />
-
-        {/* arms with gloves / gauntlets */}
-        {(['lArm', 'rArm'] as const).map((k, i) => {
-          const sx = i ? 1 : -1;
-          return (
-            <group key={k} ref={rig[k]} userData={JOINT} position={[0.225 * sx, 0.38, 0]}>
-              <Limb r={0.054} len={0.24} color={look.sleeve} rough={plate ? 0.35 : 0.7} metal={plate ? 0.55 : 0} />
-              <Ball r={0.058} at={[0, HAND_Y + 0.01, 0]} color={plate ? '#4a4f58' : '#2b211a'} rough={0.5} metal={plate ? 0.5 : 0} seg={14} />
-              {i === 1 && <RightHandProp classId={classId} cloth={cloth} tier={weapon} />}
-              {i === 0 && <LeftHandProp classId={classId} cloth={cloth} tier={weapon} />}
-            </group>
-          );
-        })}
-
-        {/* long tattered capes */}
-        <group ref={rig.cape} userData={JOINT} position={[0, 0.44, -0.12]}>
-          <mesh position={[0, -0.3, -0.04]} castShadow>
-            <cylinderGeometry args={[0.16, 0.27, 0.62, 18, 1, true, Math.PI * 0.6, Math.PI * 0.8]} />
-            <meshStandardMaterial color={classId === 0 ? dark : look.accent} roughness={0.85} side={THREE.DoubleSide} />
-          </mesh>
-          {/* ragged hem */}
-          {[-0.17, -0.06, 0.05, 0.16].map((x, j) => (
-            <mesh key={x} position={[x, -0.63 - (j % 2) * 0.04, -0.15 - Math.abs(x) * 0.3]} rotation={[0.15, 0, 0]}>
-              <coneGeometry args={[0.045, 0.1 + (j % 2) * 0.05, 4]} />
-              <meshStandardMaterial color={classId === 0 ? dark : look.accent} roughness={0.85} />
+      <ModelOr name={HERO_MODEL[classId]} joints={joints} variants={variants}>
+        {/* legs + boots */}
+        {(['lLeg', 'rLeg'] as const).map((k, i) => (
+          <group key={k} ref={rig[k]} userData={JOINT} position={[i ? 0.085 : -0.085, 0.38, 0]}>
+            <Limb r={0.064} len={0.27} color={look.pants} rough={0.6} metal={plate ? 0.5 : 0} />
+            <Ball r={0.08} at={[0, -0.3, 0.03]} scale={[1, 0.72, 1.4]} color={look.boots} rough={0.5} metal={plate ? 0.5 : 0} cast />
+            <mesh position={[0, -0.2, 0]}>
+              <cylinderGeometry args={[0.078, 0.07, 0.12, 14]} />
+              <meshStandardMaterial color={look.boots} roughness={0.5} metalness={plate ? 0.5 : 0} />
             </mesh>
-          ))}
-        </group>
-
-        <TorsoDetails classId={classId} cloth={cloth} dark={dark} />
-
-        {/* pauldrons: worn iron, then the tier's colour on upgrades */}
-        {[-1, 1].map((s) => (
-          <group key={s} position={[0.22 * s, 0.4, 0]} rotation={[0, 0, -0.35 * s]}>
-            {(plate || armor > 0) &&
-              [0, 1].map((layer) => (
-                <mesh key={layer} position={[0.02 * s * layer, -0.03 * layer, 0]} castShadow>
-                  <sphereGeometry args={[0.105 + armor * 0.012 - layer * 0.012, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-                  <meshStandardMaterial
-                    color={armor > 0 ? TIER_COLOR[armor] : look.tunic}
-                    metalness={0.6}
-                    roughness={0.32}
-                    emissive={armor > 0 ? TIER_COLOR[armor] : '#000'}
-                    emissiveIntensity={armor === 3 ? 0.3 : armor > 0 ? 0.05 : 0}
-                  />
-                </mesh>
-              ))}
+            {plate && <Ball r={0.05} at={[0, -0.12, 0.05]} scale={[1, 0.8, 0.7]} color={look.tunic} metal={0.55} rough={0.35} seg={12} />}
           </group>
         ))}
-        {armor > 0 && (
-          <mesh position={[0, 0.28, 0.19]}>
-            <octahedronGeometry args={[0.032 + armor * 0.006, 0]} />
-            <meshBasicMaterial color={new THREE.Color(TIER_COLOR[armor]).multiplyScalar(2.2)} toneMapped={false} />
-          </mesh>
-        )}
 
-        {/* head */}
-        <group ref={rig.head} userData={JOINT} position={[0, 0.48, 0]}>
-          <group scale={HEAD_SCALE}>
-            <HeadGear classId={classId} cloth={cloth} dark={dark} look={look} />
+        <group ref={rig.torso} userData={JOINT} position={[0, 0.38, 0]}>
+          {/* torso (broad shoulders, narrow waist) + skirt */}
+          <mesh position={[0, 0.25, 0]} castShadow>
+            <cylinderGeometry args={[0.2, 0.155, 0.3, 24]} />
+            <meshStandardMaterial color={look.tunic} roughness={plate ? 0.35 : 0.7} metalness={plate ? 0.55 : 0} />
+          </mesh>
+          <Ball r={0.2} at={[0, 0.4, 0]} scale={[1, 0.42, 0.85]} color={look.tunic} rough={plate ? 0.35 : 0.7} metal={plate ? 0.55 : 0} />
+          <mesh position={[0, 0.02, 0]} castShadow>
+            <cylinderGeometry args={[0.16, 0.235, 0.18, 24]} />
+            <meshStandardMaterial color={plate ? look.pants : look.tunic} roughness={0.7} metalness={plate ? 0.4 : 0} />
+          </mesh>
+          <mesh position={[0, 0.1, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.162, 0.026, 8, 28]} />
+            <meshStandardMaterial color="#3b2a1c" roughness={0.6} />
+          </mesh>
+          <Ball r={0.032} at={[0, 0.1, 0.18]} scale={[1.2, 1, 0.5]} color="#8a7650" metal={0.6} rough={0.35} seg={12} />
+
+          {/* arms with gloves / gauntlets */}
+          {(['lArm', 'rArm'] as const).map((k, i) => {
+            const sx = i ? 1 : -1;
+            return (
+              <group key={k} ref={rig[k]} userData={JOINT} position={[0.225 * sx, 0.38, 0]}>
+                <Limb r={0.054} len={0.24} color={look.sleeve} rough={plate ? 0.35 : 0.7} metal={plate ? 0.55 : 0} />
+                <Ball r={0.058} at={[0, HAND_Y + 0.01, 0]} color={plate ? '#4a4f58' : '#2b211a'} rough={0.5} metal={plate ? 0.5 : 0} seg={14} />
+                {i === 1 && <RightHandProp classId={classId} cloth={cloth} tier={weapon} />}
+                {i === 0 && <LeftHandProp classId={classId} cloth={cloth} tier={weapon} />}
+              </group>
+            );
+          })}
+
+          {/* long tattered capes */}
+          <group ref={rig.cape} userData={JOINT} position={[0, 0.44, -0.12]}>
+            <mesh position={[0, -0.3, -0.04]} castShadow>
+              <cylinderGeometry args={[0.16, 0.27, 0.62, 18, 1, true, Math.PI * 0.6, Math.PI * 0.8]} />
+              <meshStandardMaterial color={classId === 0 ? dark : look.accent} roughness={0.85} side={THREE.DoubleSide} />
+            </mesh>
+            {/* ragged hem */}
+            {[-0.17, -0.06, 0.05, 0.16].map((x, j) => (
+              <mesh key={x} position={[x, -0.63 - (j % 2) * 0.04, -0.15 - Math.abs(x) * 0.3]} rotation={[0.15, 0, 0]}>
+                <coneGeometry args={[0.045, 0.1 + (j % 2) * 0.05, 4]} />
+                <meshStandardMaterial color={classId === 0 ? dark : look.accent} roughness={0.85} />
+              </mesh>
+            ))}
+          </group>
+
+          <TorsoDetails classId={classId} cloth={cloth} dark={dark} />
+
+          {/* pauldrons: worn iron, then the tier's colour on upgrades */}
+          {[-1, 1].map((s) => (
+            <group key={s} position={[0.22 * s, 0.4, 0]} rotation={[0, 0, -0.35 * s]}>
+              {(plate || armor > 0) &&
+                [0, 1].map((layer) => (
+                  <mesh key={layer} position={[0.02 * s * layer, -0.03 * layer, 0]} castShadow>
+                    <sphereGeometry args={[0.105 + armor * 0.012 - layer * 0.012, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+                    <meshStandardMaterial
+                      color={armor > 0 ? TIER_COLOR[armor] : look.tunic}
+                      metalness={0.6}
+                      roughness={0.32}
+                      emissive={armor > 0 ? TIER_COLOR[armor] : '#000'}
+                      emissiveIntensity={armor === 3 ? 0.3 : armor > 0 ? 0.05 : 0}
+                    />
+                  </mesh>
+                ))}
+            </group>
+          ))}
+          {armor > 0 && (
+            <mesh position={[0, 0.28, 0.19]}>
+              <octahedronGeometry args={[0.032 + armor * 0.006, 0]} />
+              <meshBasicMaterial color={new THREE.Color(TIER_COLOR[armor]).multiplyScalar(2.2)} toneMapped={false} />
+            </mesh>
+          )}
+
+          {/* head */}
+          <group ref={rig.head} userData={JOINT} position={[0, 0.48, 0]}>
+            <group scale={HEAD_SCALE}>
+              <HeadGear classId={classId} cloth={cloth} dark={dark} look={look} />
+            </group>
           </group>
         </group>
-      </group>
+      </ModelOr>
     </group>
   );
 }
+
+/** The Blender model of each class (art/blender/models). */
+const HERO_MODEL: Record<ClassId, string> = { 0: 'warrior', 1: 'mage', 2: 'rogue', 3: 'bard' };
 
 /** Re-rendering the body is wasted work once it is baked: only the gear changes it. */
 const HeroBodyMemo = memo(HeroBody);
@@ -708,8 +716,6 @@ function Notes({ color }: { color: string }) {
   );
 }
 
-const MODEL_NAME: Record<ClassId, string> = { 0: 'warrior', 1: 'mage', 2: 'rogue', 3: 'bard' };
-
 function CharacterMeshImpl({ player, active, hidden = false }: { player: PlayerState; active: boolean; hidden?: boolean }) {
   const { group, frame } = useEntityMotion(player.id, player.pos);
   const body = useRef<THREE.Group>(null);
@@ -737,11 +743,11 @@ function CharacterMeshImpl({ player, active, hidden = false }: { player: PlayerS
         <meshBasicMaterial color={active ? new THREE.Color(color).multiplyScalar(2.2) : color} transparent toneMapped={false} />
       </mesh>
       <group ref={body}>
-        <OptionalModel name={MODEL_NAME[player.classId]} height={1.1}>
+        <Suspense fallback={null}>
           <Bake key={`${player.weapon}-${player.armor}`}>
             <HeroBodyMemo classId={player.classId} frame={frame} weapon={player.weapon} armor={player.armor} />
           </Bake>
-        </OptionalModel>
+        </Suspense>
         {player.classId === 3 && <Notes color="#fde68a" />}
       </group>
       {!player.dead && <HealthBar hp={player.hp} max={player.maxHp} color={player.hp / player.maxHp > 0.35 ? '#4ade80' : '#f87171'} y={1.48} />}

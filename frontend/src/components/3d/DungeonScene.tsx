@@ -72,7 +72,7 @@ function Entities() {
 }
 
 /** Local (no network) image-based lighting so metals and gems actually shine. */
-function SceneEnvironment() {
+export function SceneEnvironment() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   useEffect(() => {
@@ -90,7 +90,7 @@ function SceneEnvironment() {
 }
 
 /** Floor-themed lights, background and fog. */
-function ThemeLights() {
+export function ThemeLights() {
   const theme = useSceneState()?.map.theme ?? 'crypt';
   const pal = PALETTES[theme];
   return (

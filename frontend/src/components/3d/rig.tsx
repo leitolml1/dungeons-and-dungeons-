@@ -49,21 +49,30 @@ export function Joint({ at, children, jref }: { at: V3; children: ReactNode; jre
   );
 }
 
+type Flashable = { m: THREE.MeshStandardMaterial; e: THREE.Color; i: number };
+
+/** The lit materials under `root`, with their resting glow. */
+function collect(root: THREE.Object3D | null): Flashable[] {
+  const out: Flashable[] = [];
+  root?.traverse((o) => {
+    if (!o.visible) return; // meshes merged by <Bake> stay hidden
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (m && 'emissive' in m && !out.some((x) => x.m === m)) out.push({ m, e: m.emissive.clone(), i: m.emissiveIntensity });
+  });
+  return out;
+}
+
 /** Tints every standard material under `root` red while `frame.hit` > 0. */
 export function useHitFlash(root: RefObject<THREE.Object3D | null>, frame: RefObject<MotionFrame>) {
-  const mats = useRef<{ m: THREE.MeshStandardMaterial; e: THREE.Color; i: number }[]>([]);
+  const mats = useRef<Flashable[]>([]);
   useEffect(() => {
-    const out: typeof mats.current = [];
-    root.current?.traverse((o) => {
-      if (!o.visible) return; // meshes merged by <Bake> stay hidden
-      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      if (m && 'emissive' in m && !out.some((x) => x.m === m)) out.push({ m, e: m.emissive.clone(), i: m.emissiveIntensity });
-    });
-    mats.current = out;
+    mats.current = collect(root.current);
   });
   const red = useRef(new THREE.Color('#ff2a2a'));
   useFrame(() => {
     const h = frame.current?.hit ?? 0;
+    // a model that suspended while it loaded (a Blender .glb) mounts after the effect ran
+    if (h > 0 && !mats.current.length) mats.current = collect(root.current);
     for (const { m, e, i } of mats.current) {
       if (h > 0) {
         m.emissive.copy(e).lerp(red.current, h);

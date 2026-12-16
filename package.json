@@ -12,7 +12,7 @@
     "test": "npm --workspace frontend run test && cargo test",
     "test:contracts": "cargo test",
     "test:e2e": "npm --workspace frontend run test:e2e",
-    "lint": "npm --workspace frontend run lint && node frontend/node_modules/oxlint/bin/oxlint -c frontend/.oxlintrc.json --deny-warnings scripts video/src video/scripts",
+    "lint": "npm --workspace frontend run lint && node frontend/node_modules/oxlint/bin/oxlint -c frontend/.oxlintrc.json --deny-warnings scripts video/src video/scripts art/blender frontend/dev-server",
     "typecheck": "npm --workspace frontend run typecheck",
     "check": "npm run lint && npm run typecheck && npm test",
     "build:contracts": "stellar contract build",
@@ -27,6 +27,7 @@
     "video:voice": "npm --prefix video run voice --",
     "video:studio": "npm --prefix video run studio",
     "video:render": "npm --prefix video run render",
+    "models": "node art/blender/run.mjs",
     "deploy:mainnet": "bash scripts/deploy-mainnet.sh"
   }
 }

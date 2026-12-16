@@ -14,6 +14,8 @@ const loadScene = () => import('./components/3d/GameScene');
 /** Stellar SDK + PeerJS: kept out of the first download, warmed up once the menu is idle. */
 const loadChain = () => import('./stellar/chain');
 const GameScene = lazy(loadScene);
+/** Dev-only model gallery (`/?gallery`): never part of a production build. */
+const ModelGallery = import.meta.env.DEV && new URLSearchParams(window.location.search).has('gallery') ? lazy(() => import('./dev/ModelGallery')) : null;
 
 function SceneLoading() {
   return (
@@ -48,6 +50,13 @@ export default function App() {
       window.clearTimeout(chain);
     };
   }, []);
+  if (ModelGallery) {
+    return (
+      <Suspense fallback={<SceneLoading />}>
+        <ModelGallery />
+      </Suspense>
+    );
+  }
   return (
     <>
       {screen === 'game' && (

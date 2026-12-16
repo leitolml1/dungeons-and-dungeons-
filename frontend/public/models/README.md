@@ -1,22 +1,17 @@
-# Optional 3D models
+# 3D models
 
-The game ships with **procedural low-poly fallbacks** for every character, so it
-looks complete without any download. To replace one, drop its `.glb` file here
-**and** add its name to `SHIPPED_MODELS` in `src/components/3d/modelList.ts`
-(the game only asks for listed models, so a build without them makes no
-requests):
+Built from code in Blender: the scripts and how they plug into the game are in
+[`art/README.md`](../../../art/README.md). Do not edit these files by hand;
+change the script and run `npm run models`.
 
-| File            | Used for                 |
-| --------------- | ------------------------ |
-| `warrior.glb`   | Espadachín               |
-| `mage.glb`      | Mago                     |
-| `rogue.glb`     | Pícaro                   |
-| `bard.glb`      | Bardo                    |
-| `skeleton.glb`  | Esqueleto                |
-| `goblin.glb`    | Goblin                   |
-| `boss.glb`      | Boss Final (Rey Liche)   |
-| `chest.glb`     | Cofre                    |
+A model is used only when its name is listed in
+`src/components/3d/modelList.ts`; anything else renders the procedural
+fallback in the `.tsx` files, so the game always looks complete.
 
-Compatible packs (CC0): **KayKit Dungeon Remastered / Adventurers** (Kay Lousberg)
-and **Quaternius Ultimate Monsters / RPG Characters**. Models should be ~1 unit
-tall with their origin at the feet; they are auto-scaled to fit a tile.
+| File | Used for |
+| --- | --- |
+| `warrior.glb`, `mage.glb`, `rogue.glb`, `bard.glb` | The four heroes, with every weapon and armour tier |
+| `skeleton.glb`, `goblin.glb`, `slime.glb`, `imp.glb`, `wraith.glb`, `spiderling.glb` | Common monsters |
+| `knight.glb`, `spider.glb`, `golem.glb`, `wyrm.glb`, `lich.glb` | Floor guardians (the Lich King on the last floor) |
+| `chest.glb` | Treasure chest (the lid opens on its hinge) |
+| `props.glb` | Shapes of the instanced dungeon props (doors, traps, boulders, braziers, torches, candles…) |

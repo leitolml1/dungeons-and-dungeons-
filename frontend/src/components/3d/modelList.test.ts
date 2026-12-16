@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { SHIPPED_MODELS, hasModel } from './modelList';
 
-describe('optional .glb models', () => {
-  it('ships none today, so the game never asks the server for one', () => {
-    expect(SHIPPED_MODELS).toEqual([]);
-    expect(hasModel('mage')).toBe(false);
-    expect(hasModel('chest')).toBe(false);
+/** The .glb files in public/models (Vite resolves the pattern at build time). */
+const files = Object.keys(import.meta.glob('../../../public/models/*.glb')).map((p) => p.split('/').pop()?.replace('.glb', ''));
+
+describe('Blender .glb models', () => {
+  it('ships a file for every listed model, so the game never asks for a missing one', () => {
+    expect(files).toEqual(expect.arrayContaining([...SHIPPED_MODELS]));
   });
 
   it('uses a model only when it is on the list', () => {

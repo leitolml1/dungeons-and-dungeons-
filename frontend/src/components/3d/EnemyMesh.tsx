@@ -4,7 +4,7 @@
  * into a couple of draw calls; an invisible box takes the clicks.
  */
 import { useFrame } from '@react-three/fiber';
-import { memo, useRef, type ReactNode, type RefObject } from 'react';
+import { memo, Suspense, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import * as THREE from 'three';
 import { THEMES } from '../../core/classes';
 import type { ChestState, EnemyKind, EnemyState, ThemeId } from '../../core/types';
@@ -12,16 +12,13 @@ import { tileToWorld, useHover } from '../../store/fxStore';
 import { Bake, JOINT } from './bake';
 import { HealthBar } from './CharacterMesh';
 import { handleBoardClick } from './interaction';
-import { OptionalModel } from './ModelLoader';
+import { ModelOr } from './ModelLoader';
 import { BoneKnight, ChampionCrown, FrostWyrm, LichKing, MagmaGolem, SpiderQueen } from './bosses';
 import { Goblin, Imp, Skeleton, Slime, Spiderling, Wraith } from './monsters';
 import { useHitFlash } from './rig';
 import { useEntityMotion, type MotionFrame } from './useEntityMotion';
 
 interface ModelDef {
-  /** Optional .glb override name (see ModelLoader) and its height. */
-  glb: string;
-  height: number;
   /** Height of the health bar / where a champion's crown floats. */
   bar: number;
   crown: number;
@@ -33,19 +30,17 @@ interface ModelDef {
 }
 
 const MODELS: Record<EnemyKind, ModelDef> = {
-  skeleton: { glb: 'skeleton', height: 1.0, bar: 1.2, crown: 1.05, hit: [0.7, 1.1], render: (f) => <Skeleton frame={f} /> },
-  goblin: { glb: 'goblin', height: 0.85, bar: 1.05, crown: 0.84, hit: [0.7, 0.95], render: (f) => <Goblin frame={f} /> },
-  slime: { glb: 'slime', height: 0.6, bar: 0.85, crown: 0.66, hit: [0.75, 0.7], render: (f) => <Slime frame={f} /> },
-  imp: { glb: 'imp', height: 0.8, bar: 1.1, crown: 0.92, hit: [0.6, 0.95], render: (f) => <Imp frame={f} /> },
-  wraith: { glb: 'wraith', height: 1.1, bar: 1.4, crown: 1.25, hit: [0.7, 1.25], render: (f) => <Wraith frame={f} /> },
-  spiderling: { glb: 'spiderling', height: 0.4, bar: 0.7, crown: 0.5, hit: [0.7, 0.5], render: (f) => <Spiderling frame={f} /> },
-  knight: { glb: 'knight', height: 2.7, bar: 3.15, crown: 3, hit: [2.4, 2.8], theme: 'crypt', render: (f) => <BoneKnight frame={f} /> },
-  spider: { glb: 'spider', height: 1.8, bar: 2.4, crown: 2.2, hit: [2.6, 1.9], theme: 'moss', render: (f) => <SpiderQueen frame={f} /> },
-  golem: { glb: 'golem', height: 2.9, bar: 3.35, crown: 3.1, hit: [2.4, 3], theme: 'forge', render: (f) => <MagmaGolem frame={f} /> },
-  wyrm: { glb: 'wyrm', height: 2.7, bar: 3.2, crown: 3, hit: [2.6, 2.8], theme: 'frost', render: (f) => <FrostWyrm frame={f} /> },
+  skeleton: { bar: 1.2, crown: 1.05, hit: [0.7, 1.1], render: (f) => <Skeleton frame={f} /> },
+  goblin: { bar: 1.05, crown: 0.84, hit: [0.7, 0.95], render: (f) => <Goblin frame={f} /> },
+  slime: { bar: 0.85, crown: 0.66, hit: [0.75, 0.7], render: (f) => <Slime frame={f} /> },
+  imp: { bar: 1.1, crown: 0.92, hit: [0.6, 0.95], render: (f) => <Imp frame={f} /> },
+  wraith: { bar: 1.4, crown: 1.25, hit: [0.7, 1.25], render: (f) => <Wraith frame={f} /> },
+  spiderling: { bar: 0.7, crown: 0.5, hit: [0.7, 0.5], render: (f) => <Spiderling frame={f} /> },
+  knight: { bar: 3.15, crown: 3, hit: [2.4, 2.8], theme: 'crypt', render: (f) => <BoneKnight frame={f} /> },
+  spider: { bar: 2.4, crown: 2.2, hit: [2.6, 1.9], theme: 'moss', render: (f) => <SpiderQueen frame={f} /> },
+  golem: { bar: 3.35, crown: 3.1, hit: [2.4, 3], theme: 'forge', render: (f) => <MagmaGolem frame={f} /> },
+  wyrm: { bar: 3.2, crown: 3, hit: [2.6, 2.8], theme: 'frost', render: (f) => <FrostWyrm frame={f} /> },
   lich: {
-    glb: 'boss',
-    height: 2.6,
     bar: 3.6,
     crown: 3.3,
     hit: [2.4, 3.2],
@@ -70,13 +65,15 @@ const CHAMPION_SCALE = 1.35;
 const SUMMON_SCALE = 0.85;
 const noRaycast = () => null;
 
-/** The model never changes for an enemy: render (and bake) it once. */
+/**
+ * The model never changes for an enemy: render (and bake) it once. A Blender
+ * model suspends while it loads, so the bake waits for it.
+ */
 const BakedModel = memo(function BakedModel({ kind, frame }: { kind: EnemyKind; frame: RefObject<MotionFrame> }) {
-  const def = MODELS[kind];
   return (
-    <OptionalModel name={def.glb} height={def.height}>
-      <Bake>{def.render(frame)}</Bake>
-    </OptionalModel>
+    <Suspense fallback={null}>
+      <Bake>{MODELS[kind].render(frame)}</Bake>
+    </Suspense>
   );
 });
 
@@ -199,44 +196,47 @@ export const EnemyMesh = memo(EnemyMeshImpl, (a, b) => a.hidden === b.hidden && 
 // ---------------------------------------------------------------------------
 
 const ChestBody = memo(function ChestBody({ lid }: { lid: RefObject<THREE.Group | null> }) {
+  const joints = useMemo(() => ({ lid }), [lid]);
   return (
     <Bake shared>
-      <mesh position={[0, 0.17, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.56, 0.32, 0.4]} />
-        <meshStandardMaterial color="#7c4a1f" roughness={0.7} />
-      </mesh>
-      {[-0.08, 0.08].map((py) => (
-        <mesh key={py} position={[0, 0.17 + py, 0.201]}>
-          <boxGeometry args={[0.55, 0.008, 0.002]} />
-          <meshStandardMaterial color="#4a2c12" />
+      <ModelOr name="chest" joints={joints}>
+        <mesh position={[0, 0.17, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.56, 0.32, 0.4]} />
+          <meshStandardMaterial color="#7c4a1f" roughness={0.7} />
         </mesh>
-      ))}
-      {[-0.22, 0.22].map((bx) => (
-        <mesh key={bx} position={[bx, 0.17, 0]}>
-          <boxGeometry args={[0.05, 0.34, 0.42]} />
-          <meshStandardMaterial color="#d4a017" metalness={0.9} roughness={0.25} />
-        </mesh>
-      ))}
-      <group ref={lid} userData={JOINT} position={[0, 0.33, -0.2]}>
-        <mesh position={[0, 0, 0.2]} rotation={[0, 0, Math.PI / 2]} castShadow>
-          <cylinderGeometry args={[0.2, 0.2, 0.56, 12, 1, false, 0, Math.PI]} />
-          <meshStandardMaterial color="#8b5a2b" roughness={0.7} />
-        </mesh>
+        {[-0.08, 0.08].map((py) => (
+          <mesh key={py} position={[0, 0.17 + py, 0.201]}>
+            <boxGeometry args={[0.55, 0.008, 0.002]} />
+            <meshStandardMaterial color="#4a2c12" />
+          </mesh>
+        ))}
         {[-0.22, 0.22].map((bx) => (
-          <mesh key={bx} position={[bx, 0, 0.2]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.21, 0.21, 0.05, 12, 1, false, 0, Math.PI]} />
+          <mesh key={bx} position={[bx, 0.17, 0]}>
+            <boxGeometry args={[0.05, 0.34, 0.42]} />
             <meshStandardMaterial color="#d4a017" metalness={0.9} roughness={0.25} />
           </mesh>
         ))}
-      </group>
-      <mesh position={[0, 0.27, 0.21]}>
-        <boxGeometry args={[0.09, 0.11, 0.03]} />
-        <meshStandardMaterial color="#d4a017" metalness={0.9} roughness={0.25} />
-      </mesh>
-      <mesh position={[0, 0.25, 0.226]}>
-        <circleGeometry args={[0.018, 8]} />
-        <meshBasicMaterial color={[3, 2.2, 0.4]} toneMapped={false} />
-      </mesh>
+        <group ref={lid} userData={JOINT} position={[0, 0.33, -0.2]}>
+          <mesh position={[0, 0, 0.2]} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.2, 0.2, 0.56, 12, 1, false, 0, Math.PI]} />
+            <meshStandardMaterial color="#8b5a2b" roughness={0.7} />
+          </mesh>
+          {[-0.22, 0.22].map((bx) => (
+            <mesh key={bx} position={[bx, 0, 0.2]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.21, 0.21, 0.05, 12, 1, false, 0, Math.PI]} />
+              <meshStandardMaterial color="#d4a017" metalness={0.9} roughness={0.25} />
+            </mesh>
+          ))}
+        </group>
+        <mesh position={[0, 0.27, 0.21]}>
+          <boxGeometry args={[0.09, 0.11, 0.03]} />
+          <meshStandardMaterial color="#d4a017" metalness={0.9} roughness={0.25} />
+        </mesh>
+        <mesh position={[0, 0.25, 0.226]}>
+          <circleGeometry args={[0.018, 8]} />
+          <meshBasicMaterial color={[3, 2.2, 0.4]} toneMapped={false} />
+        </mesh>
+      </ModelOr>
     </Bake>
   );
 });
@@ -263,9 +263,9 @@ function ChestMeshImpl({ chest, hidden = false }: { chest: ChestState; hidden?: 
   return (
     <group position={[x, 0, z]} visible={!hidden}>
       <group ref={root}>
-        <OptionalModel name="chest" height={0.5}>
+        <Suspense fallback={null}>
           <ChestBody lid={lid} />
-        </OptionalModel>
+        </Suspense>
         <mesh
           position={[0, 0.25, 0]}
           visible={false}
