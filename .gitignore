@@ -11,3 +11,10 @@ wasm/engine_probe.wasm
 contracts/engine-probe/test_snapshots/
 test-results/
 playwright-report/
+
+# Video: footage, screenshots, voice and renders are made by `npm run video:*`
+video/public/clips/
+video/public/shots/
+video/public/voice/
+video/public/music.mp3
+video/out/

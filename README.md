@@ -40,6 +40,7 @@ The submission window opened on **2026-12-14**. This project already existed, so
 * Previews before every click: the damage a blow will deal, the hero's path, and the tiles the monsters can strike next phase (`core/forecast.ts`). Tests replay thousands of real blows and monster phases against them. Also a ×2 game speed.
 * Weight to the hits: hit-stop, camera shake, a low-health heartbeat, slow motion on the Lich King's fall (`store/animClock.ts`). Rivalry call-outs for lead changes, the last rounds and a weakened Lich (`store/rivalry.ts`). All presentation only: the rules and the contracts did not change.
 * A "How to play" guide in the menu: five slides, with looping clips recorded from the real game (`npm run clips` stages each moment with two bots and records the 3D canvas). It opens on the first visit and can be skipped. The in-match coach gained three cards: the monsters' phase and the danger frames, the stairs, and the Lich King.
+* The submission video as code (`video/`, see its README): Remotion scenes cut from 1080p takes of the real board and from screenshots of a real staked Testnet match, with an ElevenLabs voice-over and word-timed captions, in English and Spanish.
 
 ---
 
@@ -338,6 +339,7 @@ npm run bot              # full on-chain bot match from the CLI
 npm run bot -- 2 5 1 liar   # one bot inflates its score: the referee settles it
 npm run ttl:testnet      # keep the deployed contracts from being archived
 npm run engine:fixtures  # after changing the generator: refresh the Rust parity fixtures
+npm run video:studio     # the submission video in Remotion (steps in video/README.md)
 ```
 
 * **P2P on one machine:** open `http://localhost:5173/` and `http://localhost:5173/?wallet=2` — the second tab gets its own quick wallet.

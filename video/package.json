@@ -1,0 +1,32 @@
+{
+  "name": "stellar-dungeon-video",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The submission video, edited in Remotion from clips of the real game and an ElevenLabs voice-over",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "npm run render:en && npm run render:es && npm run cover",
+    "render:en": "remotion render Demo-en out/stellar-dungeon-en.mp4",
+    "render:es": "remotion render Demo-es out/stellar-dungeon-es.mp4",
+    "cover": "remotion still Cover-en out/cover-en.png && remotion still Cover-es out/cover-es.png",
+    "voice": "node scripts/voice.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/google-fonts": "4.0.550",
+    "@remotion/media": "4.0.550",
+    "@remotion/transitions": "4.0.550",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

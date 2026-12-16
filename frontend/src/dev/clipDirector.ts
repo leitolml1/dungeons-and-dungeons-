@@ -1,19 +1,26 @@
 /**
- * Dev only: stages and records the gameplay clips of the "How to play" guide
- * (public/guide). Two bots play a match in memory to find each moment, the real
- * board replays it, and the 3D canvas is recorded (no HUD, so the clips work in
- * any language). Driven by scripts/record-guide-clips.ts; the app never imports it.
+ * Dev only: stages and records gameplay clips, for the "How to play" guide
+ * (public/guide, short loops) and for the submission video (video/public/clips,
+ * longer 1080p takes). Bots play a match in memory to find each moment, the
+ * real board replays it, and the 3D canvas is recorded (no HUD, so the clips
+ * work in any language). Driven by scripts/record-guide-clips.ts and
+ * scripts/record-video-clips.ts; the app never imports it.
  */
 import type { OrbitControls } from 'three-stdlib';
-import type { PerspectiveCamera } from 'three';
+import { Vector3, type PerspectiveCamera } from 'three';
 import { chooseBotAction } from '../core/botAI';
 import { applyAction, createGame } from '../core/combatEngine';
 import type { Action, GameEvent, GameState, PlayerSetup } from '../core/types';
 import { setPrefs } from '../store/playPrefs';
 import { useGameStore } from '../store/useGameStore';
 
+/** The guide's clips. */
 export const CLIPS = ['turn', 'monsters', 'stairs', 'lich'] as const;
-export type ClipId = (typeof CLIPS)[number];
+/** The video's takes: the same moments with more lead-in, plus an opening shot. */
+export const VIDEO_CLIPS = ['intro', 'turn', 'monsters', 'stairs', 'lich'] as const;
+export type ClipId = (typeof VIDEO_CLIPS)[number];
+/** Short loops for the guide, or longer takes for the video. */
+export type Cut = 'guide' | 'video';
 
 interface Step {
   state: GameState;
@@ -25,6 +32,7 @@ interface Step {
 interface Scene {
   seed: string;
   floors: number;
+  setups: PlayerSetup[];
   steps: Step[];
   /** First and last step played live. */
   from: number;
@@ -37,11 +45,20 @@ interface Scene {
   tailMs: number;
   /** Camera distance against the game's default framing (the Lich needs room). */
   zoom: number;
+  /** Turns the camera around the hero, in radians per second (0: still). */
+  orbit: number;
 }
 
-const SETUPS: PlayerSetup[] = [
+const DUEL: PlayerSetup[] = [
   { id: 'hero', name: 'Hero', classId: 0 },
   { id: 'bot', name: 'Bot', classId: 1, isBot: true },
+];
+/** All four classes, for the video's opening shot. */
+const PARTY: PlayerSetup[] = [
+  { id: 'hero', name: 'Hero', classId: 0 },
+  { id: 'mage', name: 'Mage', classId: 1, isBot: true },
+  { id: 'rogue', name: 'Rogue', classId: 2, isBot: true },
+  { id: 'bard', name: 'Bard', classId: 3, isBot: true },
 ];
 const SEEDS_TO_TRY = 60;
 const SETTLE_MS = 2600;
@@ -52,8 +69,8 @@ const CLOSE = 0.74;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function simulate(seed: string, floors: number): Step[] {
-  let s = createGame(seed, SETUPS, floors);
+function simulate(seed: string, floors: number, setups: PlayerSetup[]): Step[] {
+  let s = createGame(seed, setups, floors);
   const steps: Step[] = [];
   while (s.phase === 'playing' && steps.length < 5000) {
     const action = chooseBotAction(s);
@@ -64,9 +81,10 @@ function simulate(seed: string, floors: number): Step[] {
   return steps;
 }
 
-type Finder = (steps: Step[]) => Omit<Scene, 'seed' | 'floors' | 'steps'> | null;
+type Moment = Pick<Scene, 'from' | 'to' | 'focus' | 'danger' | 'tailMs' | 'zoom'>;
+type Finder = (steps: Step[]) => Moment | null;
 
-const killsBy = (st: Step) => st.events.some((e) => e.kind === 'kill' && e.by === SETUPS[st.p].id);
+const killsBy = (st: Step) => st.events.some((e) => e.kind === 'kill' && e.by === st.state.players[st.p]?.id);
 
 /** The hero walks up to a monster and strikes it down, in one turn. */
 const findTurn: Finder = (steps) => {
@@ -77,10 +95,16 @@ const findTurn: Finder = (steps) => {
 /** Monsters close in and hit the hero during their phase, with the danger frames on. */
 const findMonsters: Finder = (steps) => {
   const j = steps.findIndex(
-    (st) => st.events.some((e) => e.kind === 'enemyPhase') && st.events.filter((e) => e.kind === 'attack' && e.target === SETUPS[0].id).length >= 2 && !st.events.some((e) => e.kind === 'death'),
+    (st) =>
+      st.events.some((e) => e.kind === 'enemyPhase') &&
+      st.events.filter((e) => e.kind === 'attack' && e.target === st.state.players[0]?.id).length >= 2 &&
+      !st.events.some((e) => e.kind === 'death'),
   );
   return j < 1 ? null : { from: j, to: j, focus: 0, danger: true, tailMs: 1600, zoom: CLOSE };
 };
+
+/** The four heroes leave the spawn room, the camera circling them. */
+const findIntro: Finder = (steps) => (steps.length > 12 ? { from: 0, to: 9, focus: 0, danger: false, tailMs: 600, zoom: 0.72 } : null);
 
 /** The hero reaches the stairs and the party goes one floor down. */
 const findStairs: Finder = (steps) => {
@@ -101,20 +125,33 @@ const findLich: Finder = (steps) => {
   return { from, to: m, focus: killer, danger: false, tailMs: 3600, zoom: 1 };
 };
 
-const SCENES: Record<ClipId, { floors: number; find: Finder }> = {
-  turn: { floors: 1, find: findTurn },
-  monsters: { floors: 1, find: findMonsters },
-  stairs: { floors: 2, find: findStairs },
-  lich: { floors: 1, find: findLich },
+const SCENES: Record<ClipId, { floors: number; setups: PlayerSetup[]; find: Finder }> = {
+  intro: { floors: 1, setups: PARTY, find: findIntro },
+  turn: { floors: 1, setups: DUEL, find: findTurn },
+  monsters: { floors: 1, setups: DUEL, find: findMonsters },
+  stairs: { floors: 2, setups: DUEL, find: findStairs },
+  lich: { floors: 1, setups: DUEL, find: findLich },
 };
 
-function findScene(id: ClipId): Scene {
-  const { floors, find } = SCENES[id];
+/** The video's takes start `lead` steps earlier and hold longer at the end. */
+const VIDEO_CUT: Record<ClipId, { lead: number; tailMs: number; orbit: number }> = {
+  intro: { lead: 0, tailMs: 600, orbit: 0.14 },
+  turn: { lead: 5, tailMs: 1800, orbit: 0 },
+  monsters: { lead: 3, tailMs: 2200, orbit: 0 },
+  stairs: { lead: 3, tailMs: 5200, orbit: 0 },
+  lich: { lead: 3, tailMs: 4200, orbit: 0 },
+};
+
+function findScene(id: ClipId, cut: Cut): Scene {
+  const { floors, setups, find } = SCENES[id];
   for (let n = 1; n <= SEEDS_TO_TRY; n++) {
     const seed = String(4_242_000 + n * 7919);
-    const steps = simulate(seed, floors);
+    const steps = simulate(seed, floors, setups);
     const hit = find(steps);
-    if (hit) return { seed, floors, steps, ...hit };
+    if (!hit) continue;
+    if (cut === 'guide') return { seed, floors, setups, steps, ...hit, orbit: 0 };
+    const { lead, tailMs, orbit } = VIDEO_CUT[id];
+    return { seed, floors, setups, steps, ...hit, from: Math.max(0, hit.from - lead), tailMs, orbit };
   }
   throw new Error(`No seed among ${SEEDS_TO_TRY} shows the "${id}" scene`);
 }
@@ -164,11 +201,31 @@ function keepZoomedIn(scene: Scene): { stop: () => void } {
   return { stop: () => (watching = false) };
 }
 
+/** Circles the camera around what it looks at, until `stop()`. */
+function orbitCamera(radiansPerSecond: number): { stop: () => void } {
+  let turning = radiansPerSecond !== 0;
+  const up = new Vector3(0, 1, 0);
+  let last = performance.now();
+  const turn = (now: number) => {
+    if (!turning) return;
+    const r = rig();
+    if (r) {
+      const offset = r.cam.position.clone().sub(r.controls.target).applyAxisAngle(up, (radiansPerSecond * (now - last)) / 1000);
+      r.cam.position.copy(r.controls.target).add(offset);
+      r.controls.update();
+    }
+    last = now;
+    requestAnimationFrame(turn);
+  };
+  requestAnimationFrame(turn);
+  return { stop: () => (turning = false) };
+}
+
 let staged: Scene | null = null;
 
 /** Puts the board one step before the clip's moment and lets the camera settle. */
-export async function prepare(id: ClipId): Promise<void> {
-  const scene = findScene(id);
+export async function prepare(id: ClipId, cut: Cut = 'guide'): Promise<void> {
+  const scene = findScene(id, cut);
   const store = useGameStore.getState();
   if (store.screen === 'game') store.backToMenu();
   await sleep(300);
@@ -178,7 +235,7 @@ export async function prepare(id: ClipId): Promise<void> {
     mode: 'practice',
     matchId: null,
     seed: scene.seed,
-    setups: SETUPS,
+    setups: scene.setups,
     localSeats: [scene.focus],
     botSeats: [],
     game: scene.steps[scene.from].state,
@@ -217,20 +274,22 @@ function toBase64(blob: Blob): Promise<string> {
 }
 
 /** Records the staged moment from the canvas; returns the WebM as base64. */
-export async function perform(): Promise<string> {
+export async function perform(bitrate = BITRATE): Promise<string> {
   const scene = staged;
   const canvas = document.querySelector('canvas');
   if (!scene || !canvas) throw new Error('Call prepare() first');
   const stream = canvas.captureStream(30);
-  const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: BITRATE });
+  const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: bitrate });
   const chunks: Blob[] = [];
   recorder.addEventListener('dataavailable', (e) => chunks.push(e.data));
   const stopped = new Promise<void>((resolve) => recorder.addEventListener('stop', () => resolve(), { once: true }));
   const zoom = keepZoomedIn(scene);
+  const orbit = orbitCamera(scene.orbit);
   recorder.start();
   await sleep(500);
   await playStaged(scene);
   await sleep(scene.tailMs);
+  orbit.stop();
   zoom.stop();
   recorder.stop();
   await stopped;
