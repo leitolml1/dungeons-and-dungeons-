@@ -175,7 +175,7 @@ flowchart LR
 | Test token | `contracts/test-token` | Minimal SEP-41 token with a public faucet. 3 tests. |
 | Rust engine | `contracts/dungeon-engine` | Integer-only port of the whole engine, checked against the TypeScript one action by action. |
 | Deterministic engine | `frontend/src/core` | **No React / Three imports.** Same seed + same actions ⇒ same match, bit-for-bit. |
-| 3D scene | `frontend/src/components/3d` | Procedural low-poly heroes, 6 monster and 5 boss models, 5 floor themes, optional `.glb` override, bloom, animation queues. Loaded as its own chunk (see *Performance*). |
+| 3D scene | `frontend/src/components/3d` | 4 heroes, 6 monsters, 5 bosses, the chest and the props as `.glb` models made in Blender (`art/`), each with a procedural fallback; 5 floor themes, bloom, animation queues. Loaded as its own chunk (see *Performance*). |
 | UI | `frontend/src/components/ui` | Lobby, class selector, HUD, combat log, victory & settlement. |
 | Stellar integration | `frontend/src/stellar` | Wallets Kit + burner wallets, typed contract wrapper, PeerJS rooms. |
 | State | `frontend/src/store` | Zustand: match lifecycle, action pipeline, bots, P2P relay, settlement. |
@@ -345,7 +345,7 @@ npm run models           # rebuild the .glb models in Blender (art/README.md); /
 ```
 
 * **P2P on one machine:** open `http://localhost:5173/` and `http://localhost:5173/?wallet=2` — the second tab gets its own quick wallet.
-* **Optional 3D models:** drop KayKit / Quaternius `.glb` files in `frontend/public/models/` and list their names in `frontend/src/components/3d/modelList.ts` (see the README there). Procedural meshes are used otherwise.
+* **3D models:** the `.glb` files in `frontend/public/models/` are built by the Blender scripts in `art/` (`npm run models`, see `art/README.md`); only the names listed in `frontend/src/components/3d/modelList.ts` are used, and anything else renders its procedural version. `npm run dev` + `/?gallery` shows them all in the game's lighting.
 * **Config:** everything is read from `frontend/src/stellar/deployments.testnet.json`; `VITE_*` variables in `frontend/.env.local` override it (see `.env.example`).
 
 ```
@@ -355,12 +355,14 @@ contracts/dungeon-referee   replays disputed matches on-chain
 contracts/dungeon-engine    Rust port of the deterministic engine (+ parity fixtures)
 contracts/engine-probe      measures what that engine costs on-chain
 frontend/src/core           prng · dungeonGen · classes · combatEngine · botAI (+ core.test.ts)
-frontend/src/components/3d  GameScene · DungeonScene · BoardTiles · themes · CharacterMesh · EnemyMesh · monsters · Loot · bake · Effects · overlay
+frontend/src/components/3d  GameScene · DungeonScene · BoardTiles · themes · CharacterMesh · EnemyMesh · monsters · Loot · bake · ModelLoader · Effects · overlay
 frontend/src/components/ui  LobbyModal · ClassSelector · HUD · Minimap · FloorTransition · VictoryModal
 frontend/src/stellar        config · wallet · contractClient · p2pSync
 frontend/src/store          useGameStore · settlement · seals · fxStore
 scripts/                    deploy-testnet.sh · extend-ttl-testnet.sh · run-bot-match.ts · gen-engine-fixtures.ts
 wasm/                       built contract artifacts
+art/blender                 Python scripts that build the .glb models in Blender (kit, shapes, one file per model)
+video/                      the submission video in Remotion (scenes, captions, ElevenLabs voice script)
 ```
 
 ## ⚠️ Trust model & roadmap
